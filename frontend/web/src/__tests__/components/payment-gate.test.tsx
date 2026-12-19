@@ -3,9 +3,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { PaymentGate } from '@/components/payment/payment-gate';
 import { UnusedPayment } from '@/components/payment/unused-payment';
 import { DownloadButton } from '@/components/tools/download-button';
+import { downloadBlob } from '@/lib/files';
 import {
-  getPaymentStatus,
+  claimPayment,
+  getPayment,
   getPrice,
+  newReference,
   PaymentRefused,
   savedReference,
   saveReference,
@@ -17,7 +20,9 @@ vi.mock('@/lib/payments', async (original) => ({
   ...(await original<typeof import('@/lib/payments')>()),
   getPrice: vi.fn(),
   startPayment: vi.fn(),
-  getPaymentStatus: vi.fn(),
+  getPayment: vi.fn(),
+  claimPayment: vi.fn(),
+  newReference: vi.fn(),
 }));
 
 const wait = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -52,7 +57,10 @@ beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://api.example');
   vi.mocked(getPrice).mockReset().mockResolvedValue('5');
   vi.mocked(startPayment).mockReset().mockResolvedValue();
-  vi.mocked(getPaymentStatus).mockReset().mockResolvedValue('pending');
+  vi.mocked(newReference).mockReset().mockResolvedValue('konza-new');
+  vi.mocked(claimPayment).mockReset().mockResolvedValue({ status: 'paid' });
+  vi.mocked(downloadBlob).mockReset();
+  vi.mocked(getPayment).mockReset().mockResolvedValue({ status: 'pending' });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -78,11 +86,11 @@ it('shows the price, takes the payment, then unlocks one use', async () => {
   expect(screen.getByRole('status')).toHaveTextContent('Approve the prompt');
   expect(downloadButton()).toBeNull();
 
-  vi.mocked(getPaymentStatus).mockResolvedValue('paid');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'paid' });
   await wait(5000);
-  expect(getPaymentStatus).toHaveBeenLastCalledWith(reference);
+  expect(getPayment).toHaveBeenLastCalledWith(reference);
   expect(savedReference()).toBe(reference);
-  expect(screen.getByText(/not used yet/)).toBeInTheDocument();
+  expect(claimPayment).not.toHaveBeenCalled();
 
   const dialog = screen.getByRole('dialog', { name: 'Payment approved' });
 
@@ -93,16 +101,19 @@ it('shows the price, takes the payment, then unlocks one use', async () => {
 
   await click('Download a.pdf');
   expect(savedReference()).toBeNull();
-  expect(screen.queryByText(/not used yet/)).toBeNull();
-  // The same result can be saved again
-  expect(downloadButton()).toBeInTheDocument();
+  expect(claimPayment).toHaveBeenCalledWith(reference);
+  expect(downloadBlob).toHaveBeenCalledTimes(1);
+  // The same result can be saved again, with no second claim
+  await click('Download a.pdf');
+  expect(downloadBlob).toHaveBeenCalledTimes(2);
+  expect(claimPayment).toHaveBeenCalledTimes(1);
 });
 
 it('finds a payment again after the page was closed', async () => {
   saveReference('konza-old');
-  vi.mocked(getPaymentStatus).mockResolvedValue('paid');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'paid' });
   await open();
-  expect(getPaymentStatus).toHaveBeenCalledWith('konza-old');
+  expect(getPayment).toHaveBeenCalledWith('konza-old');
   expect(screen.getByRole('dialog')).toHaveAttribute('open');
   expect(downloadButton()).toBeInTheDocument();
   expect(startPayment).not.toHaveBeenCalled();
@@ -118,7 +129,7 @@ it('saves the reference before the prompt is sent', async () => {
 });
 
 it('lets the user try again after a failed payment', async () => {
-  vi.mocked(getPaymentStatus).mockResolvedValue('failed');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'failed' });
   await open();
   await pay();
   expect(screen.getByRole('alert')).toHaveTextContent('did not go through');
@@ -146,7 +157,7 @@ it('does not charge when the reference cannot be saved', async () => {
 });
 
 it('waits for a payment that is not known yet, but not for ever', async () => {
-  vi.mocked(getPaymentStatus).mockResolvedValue('not_found');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'not_found' });
   await open();
   await pay();
   expect(screen.getByRole('status')).toBeInTheDocument();
@@ -155,7 +166,7 @@ it('waits for a payment that is not known yet, but not for ever', async () => {
 });
 
 it('keeps a slow payment, and offers a new check or a new start', async () => {
-  vi.mocked(getPaymentStatus).mockRejectedValue(new Error('offline'));
+  vi.mocked(getPayment).mockRejectedValue(new Error('offline'));
   await open();
   await pay();
   await wait(180_000);
@@ -190,5 +201,122 @@ it('stops checking when the page closes', async () => {
   await wait();
   unmount();
   await wait(20_000);
-  expect(getPaymentStatus).toHaveBeenCalledTimes(1);
+  expect(getPayment).toHaveBeenCalledTimes(1);
+});
+
+it('does not charge when no reference can be had', async () => {
+  vi.mocked(newReference).mockRejectedValue(
+    new PaymentRefused('You have not paid.'),
+  );
+  await open();
+  await pay();
+  expect(screen.getByRole('alert')).toHaveTextContent('You have not paid.');
+  expect(startPayment).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['used', /already used/],
+  ['expired', /24 hours old.*konza-old/],
+] as const)(
+  'asks for a new payment when the old one is %s',
+  async (status, why) => {
+    saveReference('konza-old');
+    vi.mocked(getPayment).mockResolvedValue({ status });
+    await open();
+    expect(screen.getByRole('alert')).toHaveTextContent(why);
+    expect(screen.getByText('Pay K5 to download')).toBeInTheDocument();
+    expect(downloadButton()).toBeNull();
+    expect(savedReference()).toBeNull();
+  },
+);
+
+it('gives no file when the payment was used in another tab', async () => {
+  saveReference('konza-old');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'paid' });
+  vi.mocked(claimPayment).mockResolvedValue({ status: 'used' });
+  await open();
+  await click('Download a.pdf');
+  expect(downloadBlob).not.toHaveBeenCalled();
+  expect(downloadButton()).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('already used');
+});
+
+it('keeps the payment when the claim gets no answer', async () => {
+  saveReference('konza-old');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'paid' });
+  vi.mocked(claimPayment).mockRejectedValueOnce(new Error('offline'));
+  await open();
+  await click('Download a.pdf');
+  expect(downloadBlob).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent('Your payment is safe');
+  expect(savedReference()).toBe('konza-old');
+
+  await click('Download a.pdf');
+  expect(downloadBlob).toHaveBeenCalled();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('claims before it shows a result that can be read without a download', async () => {
+  saveReference('konza-old');
+  render(<PaymentGate showsResult>the amounts</PaymentGate>);
+  expect(screen.queryByText('the amounts')).toBeNull();
+  await wait();
+  expect(claimPayment).toHaveBeenCalledWith('konza-old');
+  expect(screen.getByText('the amounts')).toBeInTheDocument();
+});
+
+describe('the notice about an earlier payment', () => {
+  const notice = async (payment: Awaited<ReturnType<typeof getPayment>>) => {
+    saveReference('konza-old');
+    vi.mocked(getPayment).mockResolvedValue(payment);
+    render(<UnusedPayment />);
+    expect(screen.queryByRole('status')).toBeNull(); // says nothing unchecked
+    await wait();
+  };
+
+  it.each([
+    [86_000, '23 hours'],
+    [3700, '1 hour,'],
+    [125, '2 minutes'],
+    [5, '1 minute,'],
+  ])('%i seconds left reads as %s', async (secondsLeft, text) => {
+    await notice({ status: 'paid', secondsLeft });
+    expect(screen.getByRole('status')).toHaveTextContent(
+      '1 paid download ready',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(`within ${text}`);
+  });
+
+  it('gives no limit for a payment without one', async () => {
+    await notice({ status: 'paid' });
+    expect(screen.getByRole('status')).not.toHaveTextContent('within');
+  });
+
+  it.each([
+    ['pending', 'not approved yet'],
+    ['not_found', 'could not confirm'],
+    ['expired', 'has expired'],
+  ] as const)('never calls a %s payment ready', async (status, text) => {
+    await notice({ status });
+    expect(screen.getByRole('status')).toHaveTextContent(text);
+    expect(screen.getByRole('status')).not.toHaveTextContent('ready');
+    expect(savedReference()).toBe('konza-old');
+  });
+
+  it.each(['failed', 'used'] as const)(
+    'drops a %s payment without a word',
+    async (status) => {
+      await notice({ status });
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(savedReference()).toBeNull();
+    },
+  );
+
+  it('says so when it cannot check', async () => {
+    saveReference('konza-old');
+    vi.mocked(getPayment).mockRejectedValue(new Error('offline'));
+    render(<UnusedPayment />);
+    await wait();
+    expect(screen.getByRole('status')).toHaveTextContent('could not confirm');
+  });
 });

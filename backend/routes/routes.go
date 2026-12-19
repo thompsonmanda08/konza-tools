@@ -64,13 +64,16 @@ func addDrafts(app *fiber.App, drafts handlers.Drafts) {
 // mobile networks put many users behind one address.
 func addPayments(app *fiber.App, payments handlers.Payments) {
 	byIP := func(c *fiber.Ctx) string { return c.IP() }
+	payments.Uses = &handlers.Uses{}
 
 	app.Get("/payments/price", payments.GetPrice)
+	app.Get("/payments/new", payments.New)
 	app.Post("/payments",
 		limit(30, 10*time.Minute, byIP),
 		limit(5, 10*time.Minute, handlers.PhoneOf),
 		payments.Create)
 	app.Get("/payments/:reference", limit(300, time.Minute, byIP), payments.Status)
+	app.Post("/payments/:reference/claim", limit(300, time.Minute, byIP), payments.Claim)
 }
 
 // limit counts in memory and forgets. The app never writes the key anywhere.

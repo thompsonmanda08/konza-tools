@@ -26,9 +26,10 @@ How they look and read: [design system](../brand/design-system/README.md).
 
 - One column at 360px. Make buttons at least 44px tall.
 - Show a clear message when a file fails, and carry on with the others.
-- Put download buttons inside `<PaymentGate>` and use `<DownloadButton>`. Show the result's details
-  outside it, so the user knows what they pay for. Show it only when there is a result. A free tool
-  has `isFree` in `registry.ts`: the gate and the button read it from `<ToolPage>`.
+- Put download buttons inside `<PaymentGate>` and use `<DownloadButton>`. Add `showsResult` when the
+  result can be read there without a download. Show the result's details outside it, so the user
+  knows what they pay for. Show it only when there is a result. A free tool has `isFree` in
+  `registry.ts`: the gate and the button read it from `<ToolPage>`.
 - Load a heavy library with `import()` when the user starts the tool, not when the page opens.
 - A tool that changes photos one by one uses `<ImageTool>`, as Image Resize does.
 - Use what is in `src/components/` before adding a component. Colors are in `src/app/globals.css`.

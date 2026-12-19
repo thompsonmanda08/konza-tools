@@ -50,7 +50,7 @@ it.each(free)(
     open(id);
 
     expect(screen.getByText(/Free to use/)).toBeInTheDocument();
-    expect(screen.queryByText(/a payment that is not used/)).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
     await userEvent.click(
       screen.getByRole('button', { name: 'Download a.pdf' }),
     );

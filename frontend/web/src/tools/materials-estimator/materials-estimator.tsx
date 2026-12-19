@@ -198,7 +198,7 @@ export function MaterialsEstimator() {
           <p className="font-semibold">{output.result.title}</p>
           <p className="text-sm text-gray-600">{output.result.basis}</p>
           <p className="font-medium">{WARNING}</p>
-          <PaymentGate>
+          <PaymentGate showsResult>
             {/* Behind payment, because the amounts are the whole result */}
             <Card className="animate-rise p-4">
               <dl className="divide-y">

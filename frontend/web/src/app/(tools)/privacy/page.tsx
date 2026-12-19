@@ -50,6 +50,11 @@ export default function PrivacyPage() {
           10 minutes.
         </li>
         <li>
+          When you use a payment, our server holds its random reference and the
+          time in its memory for about a day, so that one payment is not used
+          many times. It does not hold your number with it.
+        </li>
+        <li>
           Lipila and your mobile network keep their own record of the payment
           under their own policies. We can see payments made to us in our Lipila
           account, including the number, amount, time and reference. We use this

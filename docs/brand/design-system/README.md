@@ -201,6 +201,9 @@ download.
 - When a payment is approved, a dialog says so with a check mark. Its one button leads to the
   download. The menu and this are the only dialogs: do not add one for news that can stay on the
   page.
+- Someone who comes back with an unused payment sees a cyan notice at the top of a paid tool: a
+  download icon with the count, and the time left. It shows only what the server has confirmed.
+  Never call it a balance or a wallet, because there is no account behind it.
 - Say on the tool screen that it is free, or that the price comes before payment.
 
 ## Words

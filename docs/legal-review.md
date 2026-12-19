@@ -23,6 +23,8 @@ read them. Both pages say that they are drafts; remove that line from
   and we can see them in the Lipila dashboard. Is the wording clear enough?
 - Do consumer protection and electronic commerce laws give buyers of a digital result more rights
   than the refund section does?
+- A payment that is not used within 24 hours stops working, and the payer has to ask for a refund.
+  Is that allowed, and is the line above the pay button enough notice?
 - Is the limit on our responsibility valid in Zambia?
 - Do the pages need a minimum age?
 - The invoice tool prints "This is not a ZRA tax invoice" and has no VAT, because VAT-registered

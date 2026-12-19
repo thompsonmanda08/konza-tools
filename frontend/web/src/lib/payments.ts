@@ -3,7 +3,11 @@ import { useSyncExternalStore } from 'react';
 // Lives in site.ts, so that server pages can use it too
 export { paymentsOn } from '@/lib/site';
 
-export type PaymentStatus = 'paid' | 'pending' | 'failed' | 'not_found';
+export type Payment = {
+  status: 'paid' | 'pending' | 'failed' | 'not_found' | 'expired' | 'used';
+  /** Time left to use a paid one. Payments made before the limit have none. */
+  secondsLeft?: number;
+};
 
 /** No payment was started, so it is safe to try again. */
 export class PaymentRefused extends Error {}
@@ -49,22 +53,37 @@ export async function startPayment(
   }
 }
 
-export async function getPaymentStatus(
-  reference: string,
-): Promise<PaymentStatus> {
+export async function getPayment(reference: string): Promise<Payment> {
   const response = await request(`/${reference}`);
 
   if (!response.ok) throw new Error('Could not check the payment');
 
-  return (await response.json()).status;
+  return response.json();
 }
 
-/** crypto.randomUUID is missing on older phones and on plain http. */
-export function newReference(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'));
+/** Uses up a payment, and answers like getPayment. Only "paid" means yes. */
+export async function claimPayment(reference: string): Promise<Payment> {
+  const response = await request(`/${reference}/claim`, {});
 
-  return `konza-${hex.join('')}`;
+  if (!response.ok) throw new Error('Could not use the payment');
+
+  return response.json();
+}
+
+/**
+ * Asks the server for a reference. It holds the server's time, which starts the
+ * 24 hours: a phone's own clock can be wrong, or changed to cheat.
+ */
+export async function newReference(): Promise<string> {
+  const response = await request('/new').catch(() => null);
+
+  if (!response?.ok) {
+    throw new PaymentRefused(
+      'We could not reach Konza. You have not paid. Check your connection and try again.',
+    );
+  }
+
+  return (await response.json()).reference;
 }
 
 // The reference of a payment that has not been used for a download yet. It is

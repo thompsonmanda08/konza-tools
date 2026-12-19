@@ -5,10 +5,11 @@ import {
   type PropsWithChildren,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from 'react';
 
-import { FreeTool } from '@/components/payment/free-tool';
+import { ClaimPayment, FreeTool } from '@/components/payment/free-tool';
 import { PaymentApproved } from '@/components/payment/payment-approved';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { Button } from '@/components/ui/button';
@@ -16,10 +17,12 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { supportEmail } from '@/lib/contact';
 import {
+  claimPayment,
   forgetReference,
-  getPaymentStatus,
+  getPayment,
   getPrice,
   newReference,
+  type Payment,
   PaymentRefused,
   paymentsOn,
   savedReference,
@@ -35,19 +38,45 @@ const NOT_FOUND_CHECKS = 6; // the request may still be on its way
  * Shows its children, normally download buttons, once the user has paid. In a
  * free tool it shows them at once.
  * Render it only when there is a result: each new result is a new use.
+ *
+ * `showsResult`: the result can be read inside the gate without a download, so
+ * opening the gate already uses up the payment.
  */
-export function PaymentGate({ children }: PropsWithChildren) {
+export function PaymentGate({
+  showsResult = false,
+  children,
+}: PropsWithChildren<{ showsResult?: boolean }>) {
   const isFree = useContext(FreeTool);
 
-  return paymentsOn() && !isFree ? <Gate>{children}</Gate> : children;
+  return paymentsOn() && !isFree ? (
+    <Gate showsResult={showsResult}>{children}</Gate>
+  ) : (
+    children
+  );
 }
 
-function Gate({ children }: PropsWithChildren) {
+/** Why a payment that went through cannot be used, or '' if it can. */
+function whyNot(status: Payment['status'], reference: string): string {
+  if (status === 'used') {
+    return 'Your last payment was already used for a download. Pay again to get this result.';
+  }
+  if (status === 'expired') {
+    return `Your last payment is more than 24 hours old, so it cannot be used. If you never got your file, email ${supportEmail} with this reference: ${reference}`;
+  }
+
+  return '';
+}
+
+function Gate({
+  showsResult,
+  children,
+}: PropsWithChildren<{ showsResult: boolean }>) {
   const [reference, setReference] = useState(savedReference);
   const [stage, setStage] = useState<'form' | 'waiting' | 'slow' | 'paid'>(
     reference ? 'waiting' : 'form',
   );
   const [error, setError] = useState('');
+  const isClaimed = useRef(false);
 
   useEffect(() => {
     if (stage !== 'waiting' || !reference) return;
@@ -56,12 +85,20 @@ function Gate({ children }: PropsWithChildren) {
     let checks = 0;
 
     const check = async () => {
-      const status = await getPaymentStatus(reference).catch(() => 'pending');
+      const ask = showsResult ? claimPayment : getPayment;
+      const { status } = await ask(reference).catch((): Payment => ({
+        status: 'pending',
+      }));
 
       if (stopped) return;
       checks += 1;
       if (status === 'paid') {
+        isClaimed.current = showsResult;
         setStage('paid');
+      } else if (whyNot(status, reference)) {
+        forgetReference();
+        setError(whyNot(status, reference));
+        setStage('form');
       } else if (
         status === 'failed' ||
         (status === 'not_found' && checks >= NOT_FOUND_CHECKS)
@@ -82,10 +119,42 @@ function Gate({ children }: PropsWithChildren) {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [stage, reference]);
+  }, [stage, reference, showsResult]);
 
   if (stage === 'paid' && reference) {
-    return <PaymentApproved reference={reference}>{children}</PaymentApproved>;
+    const claim = async () => {
+      setError('');
+      if (!isClaimed.current) {
+        const payment = await claimPayment(reference).catch(() => null);
+
+        if (payment?.status !== 'paid') {
+          const reason = payment && whyNot(payment.status, reference);
+
+          if (reason) {
+            forgetReference();
+            setStage('form');
+          }
+          setError(
+            reason ||
+              'We could not reach Konza. Your payment is safe. Check your connection and try again.',
+          );
+
+          return false;
+        }
+        isClaimed.current = true;
+      }
+      // Another tab may have started a new payment since
+      if (savedReference() === reference) forgetReference();
+
+      return true;
+    };
+
+    return (
+      <PaymentApproved reference={reference}>
+        <ClaimPayment value={claim}>{children}</ClaimPayment>
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+      </PaymentApproved>
+    );
   }
 
   if (stage === 'form') {
@@ -179,9 +248,9 @@ function PaymentForm({
     onError('');
     setIsSending(true);
 
-    const reference = newReference();
-
     try {
+      const reference = await newReference();
+
       // Saved first, so a payment is never lost if the page closes now
       saveReference(reference);
       await startPayment(reference, phone, price);
@@ -220,6 +289,9 @@ function PaymentForm({
       <form className="space-y-4" onSubmit={handlePay}>
         <p className="font-medium">
           {price ? `Pay K${price} to download` : 'Getting the price...'}
+        </p>
+        <p className="text-sm text-gray-600">
+          This pays for this result only. Download it within 24 hours.
         </p>
         <Input
           required

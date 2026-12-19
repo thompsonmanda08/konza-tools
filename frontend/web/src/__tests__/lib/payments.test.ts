@@ -1,6 +1,7 @@
 import {
+  claimPayment,
   forgetReference,
-  getPaymentStatus,
+  getPayment,
   getPrice,
   newReference,
   PaymentRefused,
@@ -28,16 +29,34 @@ it('is off without an API address', () => {
   expect(paymentsOn()).toBe(false);
 });
 
-it('makes references the API accepts, all different', () => {
-  expect(newReference()).toMatch(/^konza-[0-9a-f]{32}$/);
-  expect(newReference()).not.toBe(newReference());
+it('gets a reference from the server, or says that nothing was paid', async () => {
+  answer(200, { reference: 'konza-1' });
+  expect(await newReference()).toBe('konza-1');
+  expect(vi.mocked(fetch).mock.calls[0][0]).toBe(
+    'https://api.example/payments/new',
+  );
+  answer(502, {});
+  await expect(newReference()).rejects.toThrow(PaymentRefused);
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+  await expect(newReference()).rejects.toThrow('You have not paid');
+});
+
+it('claims a payment', async () => {
+  answer(200, { status: 'paid' });
+  expect(await claimPayment('konza-1')).toEqual({ status: 'paid' });
+  expect(fetch).toHaveBeenCalledWith(
+    'https://api.example/payments/konza-1/claim',
+    expect.objectContaining({ method: 'POST' }),
+  );
+  answer(502, { error: 'no' });
+  await expect(claimPayment('konza-1')).rejects.toThrow();
 });
 
 it('reads the price and the status', async () => {
   answer(200, { amount: '5' });
   expect(await getPrice()).toBe('5');
   answer(200, { status: 'paid' });
-  expect(await getPaymentStatus('konza-1')).toBe('paid');
+  expect(await getPayment('konza-1')).toEqual({ status: 'paid' });
   expect(fetch).toHaveBeenCalledWith(
     'https://api.example/payments/konza-1',
     expect.anything(),
@@ -47,7 +66,7 @@ it('reads the price and the status', async () => {
 it('does not take an error answer for a price or a status', async () => {
   answer(502, { error: 'no' });
   await expect(getPrice()).rejects.toThrow();
-  await expect(getPaymentStatus('konza-1')).rejects.toThrow();
+  await expect(getPayment('konza-1')).rejects.toThrow();
 });
 
 describe('startPayment', () => {

@@ -158,7 +158,7 @@ export function TextExtractor() {
               good light works better.
             </p>
           )}
-          <PaymentGate>
+          <PaymentGate showsResult>
             <TextResult original={output.text} />
           </PaymentGate>
         </section>

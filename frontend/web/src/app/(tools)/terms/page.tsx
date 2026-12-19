@@ -27,6 +27,10 @@ export default function TermsPage() {
           You pay for one use: one result, or the set of results made together.
         </li>
         <li>
+          Use your payment within 24 hours. After that it cannot be used. If you
+          never got your file, see Refunds below.
+        </li>
+        <li>
           You pay with mobile money through Lipila, and approve the payment with
           your PIN. Use only a number that is yours or that you have permission
           to use. Your network may charge its own fees.
@@ -38,8 +42,8 @@ export default function TermsPage() {
         </li>
         <li>
           If the page closes before you download, open Konza in the same browser
-          on the same device and make the result again. Your payment still
-          counts, unless you have cleared the browser&apos;s data.
+          on the same device and make the result again within the 24 hours. Your
+          payment still counts, unless you have cleared the browser&apos;s data.
         </li>
       </ul>
 

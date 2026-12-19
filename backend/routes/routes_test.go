@@ -2,6 +2,7 @@ package routes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -19,7 +21,15 @@ import (
 
 const origin = "https://example.com"
 
-var reference = "konza-" + strings.Repeat("ab", 16)
+// A reference made now, and one from before they held a time
+var (
+	reference    = madeAt(time.Now())
+	oldReference = "konza-" + strings.Repeat("ab", 16)
+)
+
+func madeAt(at time.Time) string {
+	return fmt.Sprintf("konza-%08x-%s", at.Unix(), strings.Repeat("ab", 11))
+}
 
 type fakeGateway struct {
 	err    error
@@ -110,6 +120,9 @@ func TestStartPayment(t *testing.T) {
 		"prompt sent":        {charge("0971234567", "5"), nil, 200, true},
 		"not JSON":           {`{`, nil, 400, false},
 		"reference not ours": {`{"reference":"txn-1","phone":"0971234567","amount":"5"}`, nil, 400, false},
+		"reference too old":  {strings.Replace(charge("0971234567", "5"), reference, madeAt(time.Now().Add(-11*time.Minute)), 1), nil, 400, false},
+		"reference ahead":    {strings.Replace(charge("0971234567", "5"), reference, madeAt(time.Now().Add(time.Hour)), 1), nil, 400, false},
+		"reference, no time": {strings.Replace(charge("0971234567", "5"), reference, oldReference, 1), nil, 400, false},
 		"bad phone":          {charge("123", "5"), nil, 400, false},
 		"price changed":      {charge("0971234567", "4"), nil, 400, false},
 		"number refused":     {charge("0971234567", "5"), services.ErrRejected, 400, true},
@@ -138,11 +151,56 @@ func TestStartPayment(t *testing.T) {
 
 func TestPaymentStatus(t *testing.T) {
 	app := paymentsApp(&fakeGateway{status: services.StatusPaid})
-	if status, body := call(t, app, http.MethodGet, "/payments/"+reference, ""); status != 200 || body != `{"status":"paid"}` {
-		t.Errorf("got %d %s", status, body)
+	for reference, want := range map[string]string{
+		reference:                               `{"secondsLeft":86`, // just under 86400
+		oldReference:                            `{"status":"paid"}`,
+		madeAt(time.Now().Add(-25 * time.Hour)): `{"status":"expired"}`,
+	} {
+		if status, body := call(t, app, http.MethodGet, "/payments/"+reference, ""); status != 200 || !strings.HasPrefix(body, want) {
+			t.Errorf("%s: got %d %s, want %s", reference, status, body, want)
+		}
 	}
 	if status, _ := call(t, app, http.MethodGet, "/payments/txn-1", ""); status != 400 {
 		t.Errorf("another app's reference: got %d, want 400", status)
+	}
+}
+
+func TestNewReferenceCanBePaidWith(t *testing.T) {
+	gateway := &fakeGateway{}
+	app := paymentsApp(gateway)
+	_, body := call(t, app, http.MethodGet, "/payments/new", "")
+	var answer struct{ Reference string }
+	if err := json.Unmarshal([]byte(body), &answer); err != nil {
+		t.Fatal(err)
+	}
+	request := strings.Replace(charge("0971234567", "5"), reference, answer.Reference, 1)
+	if status, body := call(t, app, http.MethodPost, "/payments", request); status != 200 {
+		t.Errorf("got %d %s", status, body)
+	}
+}
+
+func TestClaim(t *testing.T) {
+	gateway := &fakeGateway{status: services.StatusPending}
+	app := paymentsApp(gateway)
+	path := "/payments/" + reference
+
+	if _, body := call(t, app, http.MethodPost, path+"/claim", ""); body != `{"status":"pending"}` {
+		t.Errorf("not paid yet: got %s", body)
+	}
+	gateway.status = services.StatusPaid
+	if _, body := call(t, app, http.MethodGet, path, ""); !strings.HasPrefix(body, `{"secondsLeft":86`) {
+		t.Errorf("an early claim used it up: got %s", body)
+	}
+	// Twice, as when the first answer is lost
+	for range 2 {
+		if _, body := call(t, app, http.MethodPost, path+"/claim", ""); !strings.Contains(body, `"status":"paid"`) {
+			t.Errorf("claim: got %s", body)
+		}
+	}
+	_, body := call(t, app, http.MethodGet, path, "")
+	var answer struct{ SecondsLeft int }
+	if err := json.Unmarshal([]byte(body), &answer); err != nil || answer.SecondsLeft < 1 || answer.SecondsLeft > 600 {
+		t.Errorf("after a claim, want at most 10 minutes left, got %s", body)
 	}
 }
 

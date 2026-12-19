@@ -55,16 +55,27 @@ result's details, pays, then downloads.
 
 ```
 Browser                          Go API                        Lipila
-make a random reference,
+GET /payments/new ─────────────▶ make a reference with the time
 save it in localStorage
 POST /payments ────────────────▶ check number and price ─────▶ PIN prompt on the payer's phone
 GET /payments/:reference ──────▶ ask for the status ─────────▶ check-status
   every 5 s, for 3 minutes
 paid: show the download buttons
-first download: forget the reference
+first download:
+POST /payments/:reference/claim ▶ paid, in time, not used? ──▶ check-status
+forget the reference
 ```
 
-- **Nothing is stored on the server.** Lipila keeps the payment record, under our reference.
+- **No database.** Lipila keeps the payment record, under our reference. The server holds used
+  references in memory only.
+- **A payment works for 24 hours.** The reference holds the server's time, and `POST /payments`
+  takes only one made in the last 10 minutes, so nobody can move the start. The phone's clock is
+  never asked. References from before 20 December 2026 hold no time and do not expire.
+- **A payment works once.** The first download claims it. It still works for 10 minutes after that,
+  so a lost answer or a closed page costs nobody their result. Used references are forgotten when
+  the server restarts, so one could then be used again until its 24 hours end.
+- **`<PaymentGate showsResult>`** claims as soon as it opens. Use it when the result can be read in
+  the page without a download.
 - **A closed page does not lose a payment.** The reference is saved before the prompt is sent. When
   the user comes back and makes the result again, that payment is checked first.
 - **Nobody is charged twice for one reference.** Lipila refuses a repeated reference. After an
@@ -80,8 +91,9 @@ first download: forget the reference
   store.
 - **Logs never hold a phone number.**
 
-The lock is in the browser, so a technical person can skip it or use one paid reference again.
-Stopping that means uploading files or keeping records, so we accept it.
+The file is made in the browser and the lock is there too, so a technical person can skip it.
+Stopping that means making the file on a server, which means uploading what people type and choose,
+so we accept it. No such trick reaches another person's money, files or number.
 
 Payments are on when the web app is built with `NEXT_PUBLIC_API_URL`. Without it every download is
 free.
