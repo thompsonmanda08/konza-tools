@@ -169,7 +169,7 @@ export function JobStage() {
           Paperwork, fixed on the spot.
         </h1>
         <p className="mt-3 text-gray-600 lg:text-lg">
-          Invoices, CVs, PDFs and photos, for Zambia. Pick a job to see an
+          Invoices, CVs, PDFs and photos. Pick a job to see an
           example.{' '}
           {paymentsOn()
             ? 'Many tools are free. Pay only for the rest.'

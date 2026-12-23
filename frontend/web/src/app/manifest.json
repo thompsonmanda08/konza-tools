@@ -1,7 +1,7 @@
 {
   "name": "Konza",
   "short_name": "Konza",
-  "description": "Invoice, CV, PDF and photo tools for Zambia",
+  "description": "Invoice, CV, PDF and photo tools",
   "start_url": "/",
   "icons": [
     {

@@ -22,7 +22,7 @@ export type Guide = {
 
 export const guides: Record<string, Guide> = {
   invoice: {
-    title: 'Invoice, Quotation & Receipt Maker for Zambia',
+    title: 'Invoice, Quotation & Receipt Maker',
     description:
       'Make an invoice, quotation or receipt in kwacha on your phone and save it as a PDF. Add your TPIN. Totals are added up for you. No account.',
     how: 'How to make an invoice, quotation or receipt',
@@ -50,7 +50,7 @@ export const guides: Record<string, Guide> = {
     ],
   },
   'cv-builder': {
-    title: 'CV Maker & Cover Letter for Jobs in Zambia',
+    title: 'CV Maker & Cover Letter for Jobs',
     description:
       'Write a CV or a job application letter on your phone and save it as a PDF, ready to email or print. Three clean styles. No account needed.',
     how: 'How to write a CV on your phone',
@@ -78,7 +78,7 @@ export const guides: Record<string, Guide> = {
     ],
   },
   'passport-photo': {
-    title: 'Passport Photo Maker: Print at Home in Zambia',
+    title: 'Passport Photo Maker: Print at Home',
     description:
       'Turn a phone photo into passport, visa or ID photos. Crop to 35 × 45 mm, 2 × 2 inches or your own size, then print a sheet on photo paper or A4.',
     how: 'How to make passport photos with your phone',

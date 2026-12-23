@@ -2,7 +2,7 @@
   "name": "konza",
   "version": "0.1.0",
   "private": true,
-  "description": "Konza: pay-per-use tools for Zambia",
+  "description": "Konza: pay-per-use tools",
   "license": "MIT",
   "type": "module",
   "scripts": {
