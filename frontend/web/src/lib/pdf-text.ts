@@ -3,14 +3,17 @@ import type { PDFFont } from '@cantoo/pdf-lib';
 /** Something the user can put right. Its message is shown as it is. */
 export class FormProblem extends Error {}
 
-/** Tidies spaces, and drops invisible characters that come with pasted text. */
-export const clean = (text: string) =>
+/** Drops invisible characters that come with pasted text. Keeps every space. */
+export const printable = (text: string) =>
   text
     .normalize('NFC')
     .replace(/\p{Cf}/gu, '')
     .replaceAll('\u2011', '-')
-    .replace(/[^\S\n]+/g, ' ')
-    .trim();
+    .replace(/[^\S\n]/g, ' ');
+
+/** The same, and tidies spaces. */
+export const clean = (text: string) =>
+  printable(text).replace(/ +/g, ' ').trim();
 
 /** Breaks text into lines, and breaks words that are wider than a line. */
 export function wrap(
