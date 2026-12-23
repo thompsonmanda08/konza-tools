@@ -216,7 +216,7 @@ it('does not charge when no reference can be had', async () => {
 
 it.each([
   ['used', /already used/],
-  ['expired', /24 hours old.*konza-old/],
+  ['expired', /24 hours old.*Pay again/],
 ] as const)(
   'asks for a new payment when the old one is %s',
   async (status, why) => {

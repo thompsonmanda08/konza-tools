@@ -58,8 +58,8 @@ export default function PrivacyPage() {
           Lipila and your mobile network keep their own record of the payment
           under their own policies. We can see payments made to us in our Lipila
           account, including the number, amount, time and reference. We use this
-          to answer questions about payments, to make refunds and to keep the
-          accounts that the law requires.
+          to answer questions about payments and to keep the accounts that the
+          law requires.
         </li>
         <li>
           We never see or ask for your mobile money PIN. Enter it only in the

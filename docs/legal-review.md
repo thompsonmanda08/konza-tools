@@ -21,10 +21,11 @@ read them. Both pages say that they are drafts; remove that line from
   needed?
 - "We store nothing" covers our own systems. Lipila and the mobile networks keep payment records,
   and we can see them in the Lipila dashboard. Is the wording clear enough?
-- Do consumer protection and electronic commerce laws give buyers of a digital result more rights
-  than the refund section does?
-- A payment that is not used within 24 hours stops working, and the payer has to ask for a refund.
-  Is that allowed, and is the line above the pay button enough notice?
+- Do consumer protection and electronic commerce laws give buyers of a digital result rights that a
+  no-refund rule cannot take away?
+- Konza gives no refunds, also not for a payment that expired after 24 hours. Is that allowed, and
+  is the line above the pay button enough notice? What must happen after a double charge or a broken
+  file?
 - Is the limit on our responsibility valid in Zambia?
 - Do the pages need a minimum age?
 - The invoice tool prints "This is not a ZRA tax invoice" and has no VAT, because VAT-registered
@@ -34,6 +35,6 @@ read them. Both pages say that they are drafts; remove that line from
 
 ## Promises the business must keep
 
-- Someone reads support@inter-webb.com and checks refund requests in the Lipila dashboard. Lipila
-  has no refund function for collections, so refunds are sent by hand.
+- Someone reads support@inter-webb.com and, when a paid download fails, finds the payment in the
+  Lipila dashboard and helps the payer get their result.
 - If the code starts to store or log anything new, update the privacy page in the same commit.
