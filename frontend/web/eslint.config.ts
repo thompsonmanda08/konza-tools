@@ -5,6 +5,8 @@ import unusedImports from 'eslint-plugin-unused-imports';
 const eslintConfig = [
   ...nextVitals,
   ...nextTypescript,
+  // Copied from the pdfjs-dist package
+  { ignores: ['public/pdfjs/**'] },
 
   {
     files: ['**/*.{js,jsx,ts,tsx,mjs}'],
