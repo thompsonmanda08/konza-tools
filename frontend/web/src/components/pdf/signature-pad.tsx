@@ -47,7 +47,6 @@ export function SignaturePad({ onDone }: { onDone: (shape: Shape) => void }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium">Draw your signature</p>
       <svg
         aria-label="Draw your signature"
         className="h-50 w-full touch-none rounded-xl border-2 border-control bg-white select-none"
