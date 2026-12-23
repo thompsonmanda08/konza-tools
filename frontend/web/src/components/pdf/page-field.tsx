@@ -69,6 +69,10 @@ export function PageField({
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="" />
+        {field.value &&
+          !field.options?.some((item) => item.value === field.value) && (
+            <option value={field.value}>{field.value}</option>
+          )}
         {field.options?.map((item) => (
           <option key={item.value} value={item.value}>
             {item.label}

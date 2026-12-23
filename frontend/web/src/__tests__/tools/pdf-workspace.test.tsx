@@ -285,6 +285,46 @@ describe('PDF Sign', () => {
     expect(screen.queryByText(/is ready/)).toBeNull();
   });
 
+  it('keeps a tall signature small, and closes a result nobody waits for', async () => {
+    vi.mocked(readPicture).mockResolvedValue({
+      picture: new Blob(['p']),
+      width: 10,
+      height: 1000,
+    });
+    await open(PDFSignPage);
+    await ready();
+    fireEvent.change(screen.getByLabelText('Photo of a signature or stamp'), {
+      target: { files: [new File(['x'], 's.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByRole('button', { name: 'Picture' });
+    const late = fakeView();
+    let finish = (_: PdfView) => {};
+
+    vi.mocked(openPdf).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    await click('Save signed PDF');
+    await waitFor(() => expect(openPdf).toHaveBeenCalledTimes(2));
+    expect(written().marks[0]).toMatchObject({ width: 2, height: 200 });
+    await userEvent.upload(
+      screen.getByLabelText('Choose a PDF'),
+      file('b.pdf'),
+    );
+    finish(late);
+    await waitFor(() => expect(late.close).toHaveBeenCalled());
+  });
+
+  it('waits for the size of a page before anything is added', async () => {
+    const view = fakeView();
+
+    vi.mocked(openPdf).mockResolvedValue(view);
+    await open(PDFSignPage);
+    await ready();
+    vi.mocked(view.size).mockReturnValue(new Promise(() => {}));
+    await click('Next page');
+    expect(button('Sign')).toBeDisabled();
+  });
+
   it('does not offer to edit', async () => {
     await open(PDFSignPage);
     await ready();

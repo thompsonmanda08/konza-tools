@@ -1,6 +1,6 @@
 import type { PDFImage, PDFPage } from '@cantoo/pdf-lib';
 
-import { fillFields } from '@/lib/pdf-fields';
+import { fillFields, prepareFields } from '@/lib/pdf-fields';
 import { embedFont } from '@/lib/pdf-font';
 import { checkCharacters, FormProblem, printable } from '@/lib/pdf-text';
 
@@ -126,7 +126,12 @@ export async function saveChanges(
 
   if (font) {
     checkCharacters(font, texts);
-    await fillFields(pdf, values, font);
+    await fillFields(
+      pdf,
+      values,
+      font,
+      kept.map((index) => pdf.getPage(index)),
+    );
   }
 
   for (const [page, turn] of Object.entries(turns)) {
@@ -195,11 +200,8 @@ export async function saveChanges(
   const isFlattened = hasFields && (mustCopy || shown.some(liesOnField));
 
   if (isFlattened) {
-    const form = pdf.getForm();
-
-    // Draws values that the file only holds as text; they would be lost
-    form.updateFieldAppearances(font ?? (await embedFont(pdf)));
-    form.flatten({ updateFieldAppearances: false });
+    await prepareFields(pdf, font ?? (await embedFont(pdf)));
+    pdf.getForm().flatten({ updateFieldAppearances: false });
   }
 
   const color = rgb(...(inks[ink] as [number, number, number]));
@@ -244,6 +246,10 @@ export async function saveChanges(
   let result = pdf;
 
   if (mustCopy) {
+    // Or a link to a deleted page would bring that page along
+    for (const number of removed) {
+      pdf.context.delete(pdf.getPage(number - 1).ref);
+    }
     result = await PDFDocument.create();
     (await result.copyPages(pdf, kept)).forEach((page) => result.addPage(page));
     result.setTitle(pdf.getTitle() ?? '');
