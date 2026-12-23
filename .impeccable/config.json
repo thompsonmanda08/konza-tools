@@ -47,6 +47,15 @@
         ],
         "createdAt": "2026-12-19T09:52:35.565Z",
         "reason": "False positive: the effect sets src to a local object URL"
+      },
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "frontend/web/src/components/pdf/photo-mark.tsx"
+        ],
+        "createdAt": "2026-12-23T19:15:09.932Z",
+        "reason": "False positive: src is set from a local object URL in the ref callback, photo-mark.tsx line 11"
       }
     ]
   }
