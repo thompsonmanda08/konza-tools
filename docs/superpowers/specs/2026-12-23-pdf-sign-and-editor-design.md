@@ -101,8 +101,8 @@ Checked in a throwaway script:
   that leave a changed drawing matrix behind.
 - An empty field with a background hides a mark drawn on the page.
 - `removePage` leaves the deleted text in the file; `copyPages` to a new file does not.
-- A locked file that is loaded and saved in place cannot be opened again, not even with its
-  password. Copied to a new file and locked again, it can.
+- A locked file that is loaded and saved in place opens in pdf.js but not in pdf-lib, not even with
+  its password. Copied to a new file and locked again, it opens in both.
 - Without an embedded font, a field filled with ŋ shows `?`, with no error.
 - A picture drawn with the Multiply blend mode lets the page show through its white parts.
 

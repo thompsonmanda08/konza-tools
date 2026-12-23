@@ -5,7 +5,12 @@
   "tasks": {
     "build": {
       "env": ["NEXT_PUBLIC_*"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "!.next/dev/**",
+        "public/pdfjs/**"
+      ]
     },
     "lint": {},
     "type-check": {},
