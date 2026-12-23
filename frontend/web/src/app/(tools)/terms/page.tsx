@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Terms of use' };
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of use" updated="19 December 2026">
+    <LegalPage title="Terms of use" updated="23 December 2026">
       <p>
         These terms apply when you use Konza. If you do not agree with them,
         please do not use it.
@@ -27,8 +27,8 @@ export default function TermsPage() {
           You pay for one use: one result, or the set of results made together.
         </li>
         <li>
-          Use your payment within 24 hours. After that it cannot be used. If you
-          never got your file, see Refunds below.
+          Use your payment within 24 hours. After that it cannot be used, and
+          you have to pay again.
         </li>
         <li>
           You pay with mobile money through Lipila, and approve the payment with
@@ -47,12 +47,13 @@ export default function TermsPage() {
         </li>
       </ul>
 
-      <h2>Refunds</h2>
+      <h2>Payments are final</h2>
       <p>
-        If you paid and could not download a working result, or paid twice by
-        mistake, email us with the number you paid from, the date and time, and
-        the payment reference if you have it. We will check it and, if you are
-        right, refund you. Nothing here removes rights you have by law.
+        We do not give refunds, also not for a payment that was not used within
+        24 hours. Check the result details on the page before you pay. If a
+        payment went through but you cannot download, email us with the payment
+        reference and we will help you get your result. Nothing here removes
+        rights you have by law.
       </p>
 
       <h2>Your files</h2>

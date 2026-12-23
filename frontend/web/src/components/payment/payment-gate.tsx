@@ -56,12 +56,12 @@ export function PaymentGate({
 }
 
 /** Why a payment that went through cannot be used, or '' if it can. */
-function whyNot(status: Payment['status'], reference: string): string {
+function whyNot(status: Payment['status']): string {
   if (status === 'used') {
     return 'Your last payment was already used for a download. Pay again to get this result.';
   }
   if (status === 'expired') {
-    return `Your last payment is more than 24 hours old, so it cannot be used. If you never got your file, email ${supportEmail} with this reference: ${reference}`;
+    return 'Your last payment is more than 24 hours old, so it cannot be used. Pay again to get this result.';
   }
 
   return '';
@@ -95,9 +95,9 @@ function Gate({
       if (status === 'paid') {
         isClaimed.current = showsResult;
         setStage('paid');
-      } else if (whyNot(status, reference)) {
+      } else if (whyNot(status)) {
         forgetReference();
-        setError(whyNot(status, reference));
+        setError(whyNot(status));
         setStage('form');
       } else if (
         status === 'failed' ||
@@ -128,7 +128,7 @@ function Gate({
         const payment = await claimPayment(reference).catch(() => null);
 
         if (payment?.status !== 'paid') {
-          const reason = payment && whyNot(payment.status, reference);
+          const reason = payment && whyNot(payment.status);
 
           if (reason) {
             forgetReference();

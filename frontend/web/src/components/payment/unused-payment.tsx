@@ -70,8 +70,8 @@ export function UnusedPayment() {
   if (status === 'expired') {
     return (
       <Notice icon={Clock} title="Your last payment has expired">
-        It was not used within 24 hours. If you never got your file, make it
-        again: we will show you the reference to send us.
+        It was not used within 24 hours, so it cannot be used. Make your file
+        and pay again to download it.
       </Notice>
     );
   }
