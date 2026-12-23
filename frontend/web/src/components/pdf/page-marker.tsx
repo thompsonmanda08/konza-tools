@@ -170,7 +170,8 @@ export function PageMarker({
 
   // A new mark may be outside the part that is on the screen
   useEffect(() => {
-    if (selected === null || !shown) return;
+    // Not under the finger that is about to drag it
+    if (selected === null || !shown || drag.current) return;
     buttons.current
       .get(selected)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });

@@ -1,4 +1,11 @@
-import type { PDFDocument, PDFFont, PDFTextField } from '@cantoo/pdf-lib';
+import type {
+  PDFDict as Dict,
+  PDFDocument,
+  PDFFont,
+  PDFObject,
+  PDFPage,
+  PDFTextField,
+} from '@cantoo/pdf-lib';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 import { checkCharacters, FormProblem, printable } from '@/lib/pdf-text';
@@ -162,7 +169,7 @@ function drawText(
       // Counted here, because pdf-lib needs minutes for a long text
       const space = font.widthOfTextAtSize(' ', 1);
       const lines = text
-        .split('\n')
+        .split(/[\n\r]/)
         .map((line) =>
           line.split(' ').map((word) => font.widthOfTextAtSize(word, 1)),
         );
@@ -207,14 +214,146 @@ function drawText(
   }
 }
 
-/** Writes values into the form, and draws them with our own font. */
+const HIDDEN = 2 | 32; // hidden everywhere, or on a screen
+
+/** The fields and other notes that lie on a page. */
+function annotationsOf(page: PDFPage, { PDFDict }: { PDFDict: typeof Dict }) {
+  return (page.node.Annots()?.asArray() ?? []).flatMap((reference) => {
+    const annotation = page.doc.context.lookup(reference);
+
+    return annotation instanceof PDFDict ? [annotation] : [];
+  });
+}
+
+/**
+ * Gets the fields ready to become plain content. pdf-lib draws the ones that
+ * are hidden too, loses a drawing that does not start at zero, and draws empty
+ * boxes for letters that the font lacks.
+ */
+export async function prepareFields(
+  pdf: PDFDocument,
+  font: PDFFont,
+): Promise<void> {
+  const {
+    PDFArray,
+    PDFDict,
+    PDFDropdown,
+    PDFName,
+    PDFNumber,
+    PDFOptionList,
+    PDFRawStream,
+    PDFTextField,
+  } = await import('@cantoo/pdf-lib');
+  const name = (key: string) => PDFName.of(key);
+  const isHidden = (widget: Dict) =>
+    ((widget.lookupMaybe(name('F'), PDFNumber)?.asNumber() ?? 0) & HIDDEN) !==
+    0;
+
+  for (const field of pdf.getForm().getFields()) {
+    if (
+      !field.needsAppearancesUpdate() ||
+      field.acroField.getWidgets().every(({ dict }) => isHidden(dict))
+    ) {
+      continue;
+    }
+    if (field instanceof PDFTextField) {
+      checkCharacters(font, [field.getText() ?? '']);
+      drawText(field, font, { PDFName });
+      continue;
+    }
+    if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
+      checkCharacters(font, field.getSelected());
+    }
+    field.defaultUpdateAppearances(font);
+  }
+
+  /** The same drawing, moved and sized to start at zero and fill the field. */
+  const fit = (reference: PDFObject, widget: Dict): PDFObject => {
+    const found: unknown = pdf.context.lookup(reference);
+
+    if (!(found instanceof PDFRawStream)) return reference;
+    const numbers = (dict: Dict, key: string) =>
+      dict
+        .lookupMaybe(name(key), PDFArray)
+        ?.asArray()
+        .map((item) => pdf.context.lookup(item, PDFNumber).asNumber());
+    const [x1, y1, x2, y2] = numbers(found.dict, 'BBox') ?? [0, 0, 0, 0];
+    const [a, b, c, d, e, f] = numbers(found.dict, 'Matrix') ?? [
+      1, 0, 0, 1, 0, 0,
+    ];
+    const corners = [
+      [x1, y1],
+      [x2, y1],
+      [x1, y2],
+      [x2, y2],
+    ];
+    const xs = corners.map(([x, y]) => a * x + c * y + e);
+    const ys = corners.map(([x, y]) => b * x + d * y + f);
+    const [left, bottom] = [Math.min(...xs), Math.min(...ys)];
+    const width = Math.max(...xs) - left;
+    const height = Math.max(...ys) - bottom;
+
+    if (!width || !height) return reference;
+    const box = widget.lookup(name('Rect'), PDFArray).asRectangle();
+    const wide = box.width / width;
+    const high = box.height / height;
+    const copy = found.clone();
+
+    copy.dict.set(
+      name('Matrix'),
+      pdf.context.obj([
+        a * wide,
+        b * high,
+        c * wide,
+        d * high,
+        (e - left) * wide,
+        (f - bottom) * high,
+      ]),
+    );
+
+    return pdf.context.register(copy);
+  };
+
+  for (const page of pdf.getPages()) {
+    for (const widget of annotationsOf(page, { PDFDict })) {
+      const drawings = widget.lookupMaybe(name('AP'), PDFDict);
+      const normal = drawings?.get(name('N'));
+
+      if (widget.lookup(name('Subtype')) !== name('Widget') || !normal) {
+        continue;
+      }
+      if (isHidden(widget)) {
+        widget.delete(name('AP'));
+        continue;
+      }
+      const states = pdf.context.lookup(normal);
+      const fitted = pdf.context.obj({});
+
+      if (states instanceof PDFDict) {
+        for (const [state, reference] of states.entries()) {
+          fitted.set(state, fit(reference, widget));
+        }
+      }
+      const drawn = states instanceof PDFDict ? fitted : fit(normal, widget);
+
+      widget.set(name('AP'), pdf.context.obj({ N: drawn }));
+    }
+  }
+}
+
+/**
+ * Writes values into the form, and draws them with our own font. Leaves out
+ * fields that are on none of the `pages`.
+ */
 export async function fillFields(
   pdf: PDFDocument,
   values: Record<string, string>,
   font: PDFFont,
+  pages: PDFPage[],
 ): Promise<void> {
   const {
     PDFCheckBox,
+    PDFDict,
     PDFDropdown,
     PDFHexString,
     PDFName,
@@ -222,10 +361,28 @@ export async function fillFields(
     PDFRadioGroup,
     PDFTextField,
   } = await import('@cantoo/pdf-lib');
-  const form = pdf.getForm();
+  const gone = new Set(
+    pdf
+      .getPages()
+      .filter((page) => !pages.includes(page))
+      .flatMap((page) => annotationsOf(page, { PDFDict })),
+  );
+  const all = pdf.getForm().getFields();
+  // Two fields can have the same name, in a badly merged file
+  const todo = Object.entries(values).flatMap(([name, value]) => {
+    const fields = all.filter((field) => field.getName() === name);
 
-  for (const [name, value] of Object.entries(values)) {
-    const field = form.getFieldMaybe(name);
+    return (fields.length > 0 ? fields : [undefined]).map(
+      (field) => [name, value, field] as const,
+    );
+  });
+
+  for (const [name, value, field] of todo) {
+    const widgets = field?.acroField.getWidgets() ?? [];
+
+    if (widgets.length > 0 && widgets.every(({ dict }) => gone.has(dict))) {
+      continue;
+    }
     const text = printable(value);
 
     if (field instanceof PDFTextField) {
@@ -252,6 +409,9 @@ export async function fillFields(
     } else if (field instanceof PDFCheckBox || field instanceof PDFRadioGroup) {
       // By hand, because pdf-lib allows only one box for each name. Acrobat
       // stores a number in each button, and keeps its real value in a list
+      if (widgets.some((widget) => !widget.getOnValue())) {
+        field.defaultUpdateAppearances(); // the file does not draw the box
+      }
       const names = field.acroField.getExportValues();
       const buttons = field.acroField.getWidgets().map((widget, index) => {
         const on = widget.getOnValue();
@@ -261,6 +421,11 @@ export async function fillFields(
       const off = PDFName.of('Off');
       const chosen = value && buttons.find((button) => button.name === value);
 
+      if (value && !(chosen && chosen.on)) {
+        throw new FormProblem(
+          `Could not tick "${name}". Leave it empty, and put a tick on the page with Add tick.`,
+        );
+      }
       field.acroField.dict.set(PDFName.of('V'), (chosen && chosen.on) || off);
       for (const { widget, on, name: own } of buttons) {
         widget.setAppearanceState(on && value && own === value ? on : off);

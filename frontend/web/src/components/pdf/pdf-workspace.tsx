@@ -212,7 +212,11 @@ function Pages({
   const [past, setPast] = useState<Changes[]>([]);
   const lastStep = useRef<string | undefined>(undefined);
   const [page, setPage] = useState(1);
-  const [size, setSize] = useState<Size | null>(null);
+  const [measured, setMeasured] = useState<{
+    page: number;
+    turn: number;
+    size: Size;
+  } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [dialog, setDialog] = useState<
     'sign' | 'text' | 'page' | 'preview' | null
@@ -224,6 +228,7 @@ function Pages({
   const [error, setError] = useState('');
   const [isWorking, setIsWorking] = useState(false);
   const [isSafe, setIsSafe] = useState(true);
+  const isHere = useRef(true);
 
   const { marks, turns, removed, values, ink } = changes;
   const all = Array.from({ length: view.pageCount }, (_, index) => index + 1);
@@ -232,9 +237,21 @@ function Pages({
   const ready = marks.filter(
     (mark) => mark.kind !== 'text' || mark.text.trim() !== '',
   );
+  // Until the page that is on the screen is measured, nothing can be added
+  const turn = turns[page] ?? 0;
+  const size =
+    measured?.page === page && measured.turn === turn ? measured.size : null;
   const hasChanges =
     ready.length + removed.length > 0 ||
     Object.keys(values).length + Object.keys(turns).length > 0;
+
+  useEffect(() => {
+    isHere.current = true;
+
+    return () => {
+      isHere.current = false;
+    };
+  }, []);
 
   // The new file is open for its preview
   useEffect(() => () => void output?.view.close(), [output]);
@@ -308,29 +325,30 @@ function Pages({
     }
   };
 
-  const widthFor = (points: number) =>
-    Math.min(points, size ? size.width / 2 : points);
+  /** Makes something new small: half the page wide at most, a quarter tall. */
+  const scaleFor = (width: number, height: number) =>
+    Math.min(150 / width, size!.width / 2 / width, size!.height / 4 / height);
 
   const sign = (shape: Shape) => {
     setSignature(shape);
     setDialog(null);
-    add({ kind: 'shape', shape, scale: widthFor(150) / shape.width });
+    add({ kind: 'shape', shape, scale: scaleFor(shape.width, shape.height) });
   };
 
   const handlePhoto = async (chosenFile?: File) => {
-    if (!chosenFile) return;
+    if (!chosenFile || !size) return;
     setDialog(null);
     setError('');
     setIsWorking(true);
     try {
       const { picture, ...real } = await readPicture(chosenFile);
-      const width = widthFor(150);
+      const scale = scaleFor(real.width, real.height);
 
       add({
         kind: 'picture',
         picture,
-        width,
-        height: (width * real.height) / real.width,
+        width: real.width * scale,
+        height: real.height * scale,
       });
     } catch {
       setError(`Could not read ${chosenFile.name}. Try a JPEG or PNG copy.`);
@@ -354,6 +372,7 @@ function Pages({
     );
     const here = size!;
 
+    if (empty.length === 0) return;
     setIsWorking(true);
     const sizes = await Promise.all(
       empty.map((number) => view.size(number, turns[number] ?? 0)),
@@ -387,11 +406,14 @@ function Pages({
         password,
       );
       const first = ready.find((mark) => pages.includes(mark.page));
+      const preview = await openPdf(saved.blob, password);
 
+      // Another file was chosen while this one was saved
+      if (!isHere.current) return void preview.close();
       setOutput({
         ...saved,
         name: file.name.replace(/(\.pdf)?$/i, `${suffix}.pdf`),
-        view: await openPdf(saved.blob, password),
+        view: preview,
         page: pages.indexOf(first?.page ?? page) + 1,
       });
     } catch (reason) {
@@ -417,7 +439,7 @@ function Pages({
     );
 
   const turnPage = () => {
-    const { [page]: turn = 0, ...others } = turns;
+    const { [page]: _, ...others } = turns;
 
     setDialog(null);
     change({
@@ -455,7 +477,7 @@ function Pages({
         page={page}
         pages={pages}
         selected={selected}
-        turn={turns[page] ?? 0}
+        turn={turn}
         values={canEdit ? values : null}
         view={view}
         onMarks={(next, step) => change({ marks: next }, step)}
@@ -464,7 +486,7 @@ function Pages({
           setPage(next);
         }}
         onSelect={setSelected}
-        onSize={setSize}
+        onSize={(next) => setMeasured({ page, turn, size: next })}
         onValue={(name, value) =>
           change({ values: { ...values, [name]: value } }, `field-${name}`)
         }
