@@ -9,7 +9,15 @@ import { Button } from '@/components/ui/button';
 import { downloadBlob } from '@/lib/files';
 
 /** Saves a result. The first download uses up the payment, if there was one. */
-export function DownloadButton({ blob, name }: { blob: Blob; name: string }) {
+export function DownloadButton({
+  blob,
+  name,
+  onDownload,
+}: {
+  blob: Blob;
+  name: string;
+  onDownload?: () => void;
+}) {
   const claim = useContext(ClaimPayment);
   const [isClaiming, setIsClaiming] = useState(false);
 
@@ -22,6 +30,7 @@ export function DownloadButton({ blob, name }: { blob: Blob; name: string }) {
       if (!isOurs) return;
     }
     downloadBlob(blob, name);
+    onDownload?.();
   };
 
   return (

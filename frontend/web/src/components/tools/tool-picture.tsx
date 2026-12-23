@@ -315,6 +315,63 @@ const pictures: Record<string, { field: string; art: ReactNode }> = {
       </>
     ),
   },
+  'pdf-sign': {
+    field: 'bg-field-cyan',
+    art: (
+      <>
+        <g transform="translate(-20 -20) scale(1.4)">
+          <Sheet className="fill-accent" x={37} y={23} />
+        </g>
+        <path
+          className="fix stroke-accent"
+          d="M50 78c4-12 10-14 9-5s-4 9 2 1 8-6 8 0 5 3 12-2"
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth="3.5"
+          style={from('translate(26px, 18px)')}
+        />
+      </>
+    ),
+  },
+  'pdf-edit': {
+    field: 'bg-field-amber',
+    art: (
+      <>
+        <rect fill="#fff" height="80" rx="6" width="60" x="30" y="8" />
+        {[20, 42, 64].map((y, row) => (
+          <g key={y}>
+            <rect
+              className="fill-none stroke-accent"
+              height="12"
+              rx="2.5"
+              strokeWidth="2"
+              width="12"
+              x="38"
+              y={y}
+            />
+            <path
+              className="stroke-gray-300"
+              d={`M58 ${y + 6}h24`}
+              strokeLinecap="round"
+              strokeWidth="4"
+            />
+            {row < 2 && (
+              <path
+                className="fix stroke-cyan"
+                d={`M40.5 ${y + 6}l3 3.5l6-8`}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="3.5"
+                style={from('translate(30px, -10px)', row)}
+              />
+            )}
+          </g>
+        ))}
+      </>
+    ),
+  },
   'pdf-split': {
     field: 'bg-field-violet',
     art: (

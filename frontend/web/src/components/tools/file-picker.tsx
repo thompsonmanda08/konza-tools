@@ -16,6 +16,7 @@ export function FilePicker({
   text,
   chosen,
   photos = [],
+  isSmall,
   accept,
   multiple = true,
   disabled,
@@ -29,6 +30,8 @@ export function FilePicker({
   chosen?: string;
   /** The chosen photos, to show in place of the icon. */
   photos?: File[];
+  /** Takes less room, once the file is open and the work is below. */
+  isSmall?: boolean;
   accept: Record<string, string[]>;
   multiple?: boolean;
   disabled?: boolean;
@@ -63,6 +66,7 @@ export function FilePicker({
           'aria-disabled': disabled,
           className: cn(
             'group cursor-pointer grid grid-cols-1 justify-items-center gap-4 rounded-4xl bg-field-cyan px-4 py-8 transition-[background-color,transform] duration-200 outline-none focus-visible:ring-3 focus-visible:ring-accent focus-visible:ring-offset-2 active:scale-[0.99]',
+            isSmall && 'py-3',
             isDragActive && 'bg-field-amber',
             disabled && 'pointer-events-none opacity-60',
           ),
@@ -71,7 +75,7 @@ export function FilePicker({
         <input {...getInputProps({ 'aria-label': label })} />
         {photos.length > 0 ? (
           <PhotoPreview icon={Icon} photos={photos} />
-        ) : (
+        ) : isSmall ? null : (
           <Icon
             aria-hidden
             className={cn(

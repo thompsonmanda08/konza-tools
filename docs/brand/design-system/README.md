@@ -199,7 +199,10 @@ download.
 - Result details stay outside `<PaymentGate>`. Download buttons go inside it and use
   `<DownloadButton>`. The gate is open in a tool with `isFree` in the registry.
 - When a payment is approved, a dialog says so with a check mark. Its one button leads to the
-  download. The menu and this are the only dialogs: do not add one for news that can stay on the
+  download. Do not add a dialog for news that can stay on the page.
+- A tool with one large thing to work on, such as a PDF page, keeps it on the screen. Its tools are
+  a bar of small buttons that stays at the bottom, and a step that needs room (draw, type, look at
+  the result) opens in `<Dialog>`. A control whose effect must be seen, such as size, stays on the
   page.
 - Someone who comes back with an unused payment sees a cyan notice at the top of a paid tool: a
   download icon with the count, and the time left. It shows only what the server has confirmed.

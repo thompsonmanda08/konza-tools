@@ -10,8 +10,9 @@ export type PdfOutput = { blob: Blob; name: string; pages: number };
 /** A finished PDF: what it is, any details, then payment and download. */
 export function PdfResult({
   output,
+  onDownload,
   children,
-}: PropsWithChildren<{ output: PdfOutput }>) {
+}: PropsWithChildren<{ output: PdfOutput; onDownload?: () => void }>) {
   return (
     <section aria-label="Result" className="space-y-3">
       <ResultHeading>Your PDF is ready</ResultHeading>
@@ -21,7 +22,11 @@ export function PdfResult({
       </p>
       {children}
       <PaymentGate>
-        <DownloadButton blob={output.blob} name={output.name} />
+        <DownloadButton
+          blob={output.blob}
+          name={output.name}
+          onDownload={onDownload}
+        />
       </PaymentGate>
     </section>
   );
