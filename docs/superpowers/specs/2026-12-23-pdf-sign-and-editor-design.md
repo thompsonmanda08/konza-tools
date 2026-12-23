@@ -76,6 +76,8 @@ blank page.
 
 - **One page at a time,** with Previous, Next and a page number to type. One canvas, so little
   memory.
+- **Little scrolling.** The page and a bar of tools share the screen. The signature box, the text
+  box, turning or deleting a page, and the look at the new PDF open in a dialog.
 - **Zoom.** At 360px an A4 page shows 12pt text about 6px high. A Zoom in button doubles the page in
   a box that scrolls sideways.
 - **Real form fields** become real inputs over the page, with the phone's own keyboard and pickers.

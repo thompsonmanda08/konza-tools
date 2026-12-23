@@ -61,6 +61,23 @@ export const tools: Tool[] = [
     keywords: ['visa', 'id', 'picture'],
   },
   {
+    id: 'pdf-sign',
+    name: 'PDF Sign',
+    description: 'Draw your signature and put it on a PDF',
+    category: 'pdf',
+    status: 'ready',
+    isFree: true,
+    keywords: ['signature', 'sign', 'form', 'contract', 'stamp'],
+  },
+  {
+    id: 'pdf-edit',
+    name: 'PDF Editor',
+    description: 'Fill in a PDF form, and delete or turn pages',
+    category: 'pdf',
+    status: 'ready',
+    keywords: ['edit', 'fill', 'form', 'text', 'tick', 'rotate', 'delete'],
+  },
+  {
     id: 'pdf-merge',
     name: 'PDF Merge',
     description: 'Combine several PDF files into one',
