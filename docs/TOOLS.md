@@ -1,6 +1,6 @@
 # Tool checklist
 
-Updated 2026-12-19. Change a tool's row in the same commit as the tool.
+Updated 2026-12-23. Change a tool's row in the same commit as the tool.
 
 | Box             | Ticked when                                          |
 | --------------- | ---------------------------------------------------- |
@@ -33,6 +33,8 @@ Built first, in this order. None of these needs a server.
 | 12  | PDF Compress                  |   ✅   |     ✅      |    ✅    |  ✅   |  ⬜   |   ✅    | 5/6  |
 | 13  | Building materials estimator  |   ✅   |     ⬜      |    ✅    |  ✅   |  ⬜   |   ✅    | 4/6  |
 | 14  | Text Extractor                |   ✅   |     ✅      |    ✅    |  ✅   |  ⬜   |   ✅    | 5/6  |
+| 15  | PDF Sign                      |   ✅   |     ✅      |    ✅    |  ✅   |  ⬜   |   ✅    | 5/6  |
+| 16  | PDF Editor                    |   ✅   |     ✅      |    ✅    |  ✅   |  ⬜   |   ✅    | 5/6  |
 
 ### What each one still needs
 
@@ -73,6 +75,13 @@ Built first, in this order. None of these needs a server.
   `tesseract.js`. The first use downloads about 4.5 MB, all from our own server; the page says so.
   English only: Zambian languages use the same letters and come out with more mistakes. No
   handwriting and no scanned PDFs. The host must not rename or unpack `/ocr/eng.traineddata`.
+- **PDF Sign:** a check on a real phone, with a long scan, and an answer on electronic signatures
+  (see [legal review](legal-review.md)). It puts a drawn or photographed signature on the page; it
+  is not a digital signature with a certificate. Pages are shown with `pdfjs-dist`. A locked file
+  opens with its password, and the new file gets the same one.
+- **PDF Editor:** the same checks. It fills in form fields, adds text, ticks and signatures, and
+  turns or deletes pages. It does not change words that are already in the PDF. When something is
+  put on top of a field, or a page is deleted, the fields become plain content; the page says so.
 
 ## Stage 2: needs the backend
 

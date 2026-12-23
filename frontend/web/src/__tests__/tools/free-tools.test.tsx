@@ -15,6 +15,7 @@ const free = [
   'image-resize',
   'pdf-convert',
   'pdf-merge',
+  'pdf-sign',
   'pdf-split',
   'qr-code',
 ];

@@ -105,6 +105,64 @@ export const guides: Record<string, Guide> = {
       },
     ],
   },
+  'pdf-sign': {
+    title: 'Sign PDF Free: Draw Your Signature on a PDF',
+    description:
+      'Sign a PDF on your phone with your finger. Add a stamp or the date, on one page or on all. Free, no account, and nothing is uploaded.',
+    how: 'How to sign a PDF on your phone',
+    steps: [
+      'Choose a PDF and open the page to sign.',
+      'Draw your signature with a finger, or use a photo of a signature or company stamp.',
+      'Drag it into place and set its size. Put it on every page if you need to.',
+      'Save the signed PDF and check it.',
+    ],
+    questions: [
+      {
+        ask: 'Is this a digital signature with a certificate?',
+        answer:
+          'No. It is a drawing of your signature on the page, like signing on paper and scanning it. The person who receives the document decides if they accept it. If you are not sure, ask them first.',
+      },
+      {
+        ask: 'Do you keep my signature or my PDF?',
+        answer:
+          'No. Both stay on your phone and are gone when you close the page.',
+      },
+      {
+        ask: 'Can the next person still fill in the form?',
+        answer:
+          'Yes, unless you put your signature on top of a form field or the PDF has a password. Then the form fields can no longer be typed into, and the page tells you.',
+      },
+    ],
+  },
+  'pdf-edit': {
+    title: 'PDF Editor: Fill In a PDF Form on Your Phone',
+    description:
+      'Fill in a PDF form on your phone. Type in its fields or anywhere on the page, add ticks and a signature, delete and turn pages. No account.',
+    how: 'How to fill in a PDF form',
+    steps: [
+      'Choose a PDF. If it has form fields, tap them and type.',
+      'If it has no fields, add text and ticks and drag them into place.',
+      'Turn or delete pages, and add your signature.',
+      'Save the new PDF and check it.',
+    ],
+    questions: [
+      {
+        ask: 'Can I change the words that are already in the PDF?',
+        answer:
+          'No. You can add to a page, but not rewrite it. To change the words, ask the sender for the Word file.',
+      },
+      {
+        ask: 'How do I fill in a form with a box for each letter?',
+        answer:
+          'Add your text, then use "Space between letters" until each letter sits in its box.',
+      },
+      {
+        ask: 'Is a deleted page really gone?',
+        answer:
+          'Yes. The new PDF is made from the pages you keep, so the deleted page is not inside it. Your first file does not change.',
+      },
+    ],
+  },
   'pdf-merge': {
     title: 'Merge PDF Files Free: Join PDFs on Your Phone',
     description:

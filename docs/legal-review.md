@@ -31,6 +31,8 @@ read them. Both pages say that they are drafts; remove that line from
 - The invoice tool prints "This is not a ZRA tax invoice" and has no VAT, because VAT-registered
   businesses must use ZRA Smart Invoice. Published guides disagree on whether other businesses must
   too. Ask ZRA, and check that the wording is enough.
+- PDF Sign puts a picture of a signature on a page, with no certificate and no proof of who signed.
+  For which documents is that enough in Zambia, and does the page have to say where it is not?
 - Does each payment need a tax invoice or receipt (ZRA)?
 
 ## Promises the business must keep
