@@ -248,7 +248,19 @@ export async function saveChanges(
     (await result.copyPages(pdf, kept)).forEach((page) => result.addPage(page));
     result.setTitle(pdf.getTitle() ?? '');
     if (password) {
-      result.encrypt({ userPassword: password, ownerPassword: password });
+      result.encrypt({
+        userPassword: password,
+        ownerPassword: password,
+        permissions: {
+          printing: 'highResolution',
+          modifying: true,
+          copying: true,
+          annotating: true,
+          fillingForms: true,
+          contentAccessibility: true,
+          documentAssembly: true,
+        },
+      });
     }
   }
 

@@ -1,4 +1,4 @@
-import type { PDFDocument, PDFFont } from '@cantoo/pdf-lib';
+import type { PDFDocument, PDFFont, PDFTextField } from '@cantoo/pdf-lib';
 import type { PDFPageProxy } from 'pdfjs-dist';
 
 import { checkCharacters, FormProblem, printable } from '@/lib/pdf-text';
@@ -128,6 +128,85 @@ export async function readFields(
   });
 }
 
+const FONT_SIZE = /([\d.]+)(\s+Tf)/;
+
+/**
+ * Draws the text of a field no larger than its box. The size that the author
+ * chose stays in the form: pdf-lib would put the size it used in its place, and
+ * a longer text would not fit later.
+ */
+function drawText(
+  field: PDFTextField,
+  font: PDFFont,
+  { PDFName }: Pick<typeof import('@cantoo/pdf-lib'), 'PDFName'>,
+) {
+  const text = field.getText() ?? '';
+  const form = field.acroField;
+  const look = form.getDefaultAppearance() || '/Helv 0 Tf 0 g';
+  const looks = form
+    .getWidgets()
+    .map((widget) => ({ widget, own: widget.DA() }));
+
+  for (const { widget } of looks) {
+    const own = widget.getDefaultAppearance() || look;
+    const box = widget.getRectangle();
+    const edge = (widget.getBorderStyle()?.getWidth() ?? 0) + 1;
+    const isSideways =
+      (widget.getAppearanceCharacteristics()?.getRotation() ?? 0) % 180 !== 0;
+    const [width, height] = (
+      isSideways ? [box.height, box.width] : [box.width, box.height]
+    ).map((side) => side - edge * 2);
+    let size = Number(FONT_SIZE.exec(own)?.[1] ?? 0);
+
+    if (field.isMultiline()) {
+      // Counted here, because pdf-lib needs minutes for a long text
+      const space = font.widthOfTextAtSize(' ', 1);
+      const lines = text
+        .split('\n')
+        .map((line) =>
+          line.split(' ').map((word) => font.widthOfTextAtSize(word, 1)),
+        );
+      const isTooLarge = () => {
+        let count = 0;
+
+        for (const words of lines) {
+          let used = Infinity;
+
+          for (const word of words) {
+            if (word * size >= width) return true;
+            used += (space + word) * size;
+            if (used >= width) {
+              count++;
+              used = word * size;
+            }
+          }
+        }
+
+        return count * font.heightAtSize(size) * 1.2 > height;
+      };
+
+      size ||= 12;
+      while (size > 4 && isTooLarge()) size = Math.max(4, size - 0.5);
+      if (isTooLarge()) {
+        throw new FormProblem(
+          `"${field.getName()}" has no space for so much text.`,
+        );
+      }
+    } else if (
+      !field.isCombed() &&
+      font.widthOfTextAtSize(text, size) > width
+    ) {
+      size = 0; // pdf-lib finds one that fits
+    }
+    widget.setDefaultAppearance(own.replace(FONT_SIZE, `${size}$2`));
+  }
+  field.updateAppearances(font);
+  for (const { widget, own } of looks) {
+    if (own) widget.dict.set(PDFName.of('DA'), own);
+    else widget.dict.delete(PDFName.of('DA'));
+  }
+}
+
 /** Writes values into the form, and draws them with our own font. */
 export async function fillFields(
   pdf: PDFDocument,
@@ -157,7 +236,7 @@ export async function fillFields(
         throw new FormProblem(`"${name}" has space for ${limit} letters.`);
       }
       field.setText(text);
-      field.updateAppearances(font);
+      drawText(field, font, { PDFName });
     } else if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
       const option = field.acroField
         .getOptions()

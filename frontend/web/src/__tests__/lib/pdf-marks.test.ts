@@ -265,6 +265,17 @@ describe('saveChanges', () => {
     pdf.encrypt({ userPassword: '1234', ownerPassword: 'owner' });
     const { blob } = await save(pdf, { marks: [text('One')] }, '1234');
 
+    const task = pdfjs.getDocument({
+      data: await blob.arrayBuffer(),
+      password: '1234',
+      verbosity: 0,
+    });
+    const allowed = await (await task.promise).getPermissions();
+
+    // Or we would refuse to change our own file later
+    expect(!allowed || allowed.has(pdfjs.PermissionFlag.MODIFY_CONTENTS)).toBe(
+      true,
+    );
     expect((await load(blob, '1234')).getPageCount()).toBe(1);
     await expect(load(blob)).rejects.toThrow();
   });

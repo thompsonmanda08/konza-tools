@@ -181,6 +181,65 @@ describe('form fields', () => {
     expect(text).toContain('42');
   });
 
+  it('keeps the text inside its box', async () => {
+    const pdf = await PDFDocument.create();
+    const page = pdf.addPage([400, 600]);
+    const fields = pdf.getForm();
+    const add = (name: string, y: number, look: string) => {
+      const field = fields.createTextField(name);
+
+      field.enableMultiline();
+      field.addToPage(page, { x: 50, y, width: 200, height: 60 });
+      field.acroField.getWidgets()[0].setDefaultAppearance(look);
+    };
+
+    pdf.addPage();
+    add('large', 500, '/Helv 40 Tf 0 g');
+    add('auto', 400, '/Helv 0 Tf 0 g');
+    fields
+      .createTextField('line')
+      .addToPage(page, { x: 50, y: 300, width: 200, height: 20 });
+    // Saving would write the size it used into the form
+    const bytes = await pdf.save({ updateFieldAppearances: false });
+    const file = new Blob([bytes as BlobPart]);
+    const first = await fill(file, { auto: 'A', line: 'A' });
+    const long = 'A long name that is wider than its own box';
+    const { blob } = await fill(
+      first.blob,
+      { large: 'Plot 5\nKabulonga', auto: 'Plot 5\nKabulonga', line: long },
+      [2],
+    );
+    const { items } = await (await open(blob)).page.getTextContent();
+    const drawn = items.flatMap((item) =>
+      'str' in item && item.str.trim() ? [item] : [],
+    );
+    const inside = (bottom: number, height: number) =>
+      drawn.filter(
+        ({ transform, height: size }) =>
+          transform[5] > bottom && transform[5] + size * 0.7 < bottom + height,
+      );
+
+    expect(inside(500, 60).map(({ str }) => str)).toEqual([
+      'Plot 5',
+      'Kabulonga',
+    ]);
+    expect(inside(400, 60).map(({ str }) => str)).toEqual([
+      'Plot 5',
+      'Kabulonga',
+    ]);
+    expect(inside(400, 60)[0].height).toBeCloseTo(12);
+    expect(
+      inside(300, 20)
+        .map(({ str }) => str)
+        .join(''),
+    ).toBe(long);
+    expect(inside(300, 20)[0].width).toBeLessThan(200);
+
+    await expect(fill(file, { large: 'word '.repeat(2000) })).rejects.toThrow(
+      '"large" has no space for so much text',
+    );
+  });
+
   it('refuses what does not fit, and says so', async () => {
     const file = await form();
 
