@@ -12,10 +12,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     template: '%s | Konza',
-    default: 'Konza: Invoice, CV, PDF and Photo Tools for Zambia',
+    default: 'Konza: Invoice, CV, PDF and Photo Tools',
   },
   description:
-    'Make invoices and CVs, join and shrink PDFs, and fix photos on your phone. Made for Zambia. No account, and your files stay on your device.',
+    'Make invoices and CVs, join and shrink PDFs, and fix photos on your phone. No account, and your files stay on your device.',
   applicationName: 'Konza',
   // './' is each page's own address
   alternates: { canonical: './' },

@@ -29,7 +29,6 @@ export function ToolGuide({ id }: { id: string }) {
               : 'BusinessApplication',
           operatingSystem: 'Any',
           browserRequirements: 'Needs JavaScript',
-          areaServed: { '@type': 'Country', name: 'Zambia' },
           offers: tool.isFree && {
             '@type': 'Offer',
             price: 0,

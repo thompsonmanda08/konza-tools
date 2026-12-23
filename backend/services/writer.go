@@ -53,7 +53,7 @@ type JobDetails struct {
 	Details string `json:"details"`
 }
 
-const writerRules = `You help people in Zambia apply for jobs. You get JSON with a job advert ("ad") and what the applicant typed about themselves. Rewrite the applicant's own facts so that they answer the advert.
+const writerRules = `You help people apply for jobs, most of them in Zambia. You get JSON with a job advert ("ad") and what the applicant typed about themselves. Rewrite the applicant's own facts so that they answer the advert.
 
 The applicant signs this and can lose the job over a false claim, so:
 - Use only facts the applicant typed. Never add or guess a duty, skill, tool, certificate, number, result, date or year of experience.
