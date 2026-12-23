@@ -13,6 +13,7 @@ coverage/
 coverage.out
 *.tsbuildinfo
 next-env.d.ts
+frontend/web/public/pdfjs/
 backend/bin/
 backend/tmp/
 *.exe

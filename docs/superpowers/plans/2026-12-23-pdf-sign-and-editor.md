@@ -24,8 +24,8 @@ workspace with different buttons.
 - Load pdf.js, pdf-lib and perfect-freehand with `import()` after a file is chosen. Load fontkit and
   the font only when text is added or a field is filled.
 - Pin the three new packages to the exact versions above.
-- Never call `removePage`: the deleted text stays in the file. Never save a locked file in place: it
-  cannot be opened again.
+- Never call `removePage`: the deleted text stays in the file. Never save a locked file in place:
+  some readers cannot open it again.
 - A tool stays `building` in `registry.ts` until its task has passed the browser check.
 - Run single test files only. The full suite, coverage and end-to-end runs need the user's approval.
 - Commit messages: `feat(scope): ...`, with no AI attribution. Work on a new branch,
