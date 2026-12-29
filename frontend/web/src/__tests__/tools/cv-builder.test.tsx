@@ -162,6 +162,12 @@ describe('drawCv', () => {
   });
 });
 
+/** Opens a step from the bar of steps. */
+const goTo = (step: string) =>
+  userEvent.click(
+    screen.getByRole('button', { name: new RegExp(`^${step}(, filled in)?$`) }),
+  );
+
 describe('the screen', () => {
   const type = (name: string, value: string) =>
     fireEvent.change(document.getElementById(name)!, { target: { value } });
@@ -178,19 +184,28 @@ describe('the screen', () => {
   it('makes a CV, then a letter with the same details, and saves nothing', async () => {
     render(<CvPage />);
     expect(asksBeforeLeaving()).toBe(false);
+    await click('Next: About you');
+    expect(screen.getByRole('heading', { name: 'About you' })).toHaveFocus();
     type('name', 'Mary Banda');
     type('phone', '0971234567');
     expect(asksBeforeLeaving()).toBe(true);
 
+    await goTo('Make it');
+    expect(screen.getByText('Mary Banda, 0971234567')).toBeInTheDocument();
     await click('Make the CV');
     expect(await screen.findByRole('alert')).toHaveTextContent('Add your work');
 
+    await click('Change Work');
     await click('Add a job');
     type('work-2-title', 'Driver');
     await click('Remove job 1');
     expect(screen.getByLabelText('Job title')).toHaveValue('Driver');
+    await click('Next: Education');
     type('education-1-title', 'Grade 12');
+    await goTo('Start');
     await userEvent.click(screen.getByRole('radio', { name: 'Modern' }));
+    await goTo('Make it');
+    expect(screen.getByText('1 job')).toBeInTheDocument();
     await click('Make the CV');
     await userEvent.click(
       await screen.findByRole('button', { name: 'Download cv-Mary-Banda.pdf' }),
@@ -200,11 +215,20 @@ describe('the screen', () => {
       'cv-Mary-Banda.pdf',
     );
 
+    await goTo('Start');
     await userEvent.click(screen.getByRole('radio', { name: 'Cover letter' }));
-    expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Work' })).toBeNull();
+    await goTo('About you');
     expect(screen.getByLabelText(/Full name/)).toHaveValue('Mary Banda');
+    await goTo('The job');
     type('job', 'Cashier');
+    await goTo('Make it');
+    await click('Make the letter');
+    // The letter is still empty, so its step opens
+    expect(screen.getByRole('heading', { name: 'Letter' })).toBeInTheDocument();
     type('letter', 'I can start on Monday.');
+    await goTo('Make it');
+    expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
     await click('Make the letter');
     expect(
       await screen.findByRole('button', {
@@ -212,6 +236,15 @@ describe('the screen', () => {
       }),
     ).toBeInTheDocument();
     expect(localStorage).toHaveLength(0);
+  });
+
+  it('opens the step with a missing name before it makes anything', async () => {
+    render(<CvPage />);
+    await goTo('Make it');
+    await click('Make the CV');
+    expect(screen.getByRole('heading', { name: 'About you' })).toHaveFocus();
+    await click('Back');
+    expect(screen.getByRole('heading', { name: 'Start' })).toBeInTheDocument();
   });
 });
 
@@ -239,7 +272,7 @@ describe('writing help', () => {
   it('is not shown without a server', () => {
     vi.stubEnv('NEXT_PUBLIC_WRITER_URL', '');
     render(<CvPage />);
-    expect(screen.queryByLabelText('Job advert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Fit to a job' })).toBeNull();
   });
 
   it('changes the words, and puts the old ones back', async () => {
@@ -248,15 +281,19 @@ describe('writing help', () => {
       work: [{ number: 2, details: 'New details' }],
     });
     render(<CvPage />);
+    await goTo('About you');
     type('name', 'Mary Banda');
     type('phone', '0971234567');
-    type('references', 'Mr Phiri');
     type('about', 'Old about');
+    await goTo('Skills');
+    type('references', 'Mr Phiri');
     type('skills', 'Driving');
+    await goTo('Work');
     type('work-1-details', 'First job');
     await click('Add a job');
     type('work-2-title', 'Driver');
     type('work-2-details', 'Old details');
+    await goTo('Fit to a job');
     expect(
       screen.getByRole('button', { name: 'Fit my CV to this job' }),
     ).toBeDisabled();
@@ -264,30 +301,42 @@ describe('writing help', () => {
     await click('Fit my CV to this job');
 
     expect(await screen.findByText(/read every line/)).toBeInTheDocument();
-    expect(box('about')).toHaveValue('New about');
-    expect(box('skills')).toHaveValue('Driving');
-    expect(box('work-1-details')).toHaveValue('First job');
-    expect(box('work-2-details')).toHaveValue('New details');
     expect(sent()).toMatchObject({ kind: 'cv', ad: 'Cashier wanted' });
     expect(JSON.stringify(sent())).not.toMatch(/Mary|097|Phiri/);
+    expect(screen.queryByRole('button', { name: 'Read Skills' })).toBeNull();
+    await click('Read Work');
+    expect(box('work-1-details')).toHaveValue('First job');
+    expect(box('work-2-details')).toHaveValue('New details');
+    await goTo('About you');
+    expect(box('about')).toHaveValue('New about');
 
     // Text typed after the change stays
+    await goTo('Skills');
     type('skills', 'Driving, cooking');
+    await goTo('Fit to a job');
+    expect(box('ad')).toHaveValue('Cashier wanted');
     await click('Put my own words back');
-    expect(box('about')).toHaveValue('Old about');
-    expect(box('work-2-details')).toHaveValue('Old details');
-    expect(box('skills')).toHaveValue('Driving, cooking');
     expect(screen.queryByText(/read every line/)).toBeNull();
+    await goTo('About you');
+    expect(box('about')).toHaveValue('Old about');
+    await goTo('Work');
+    expect(box('work-2-details')).toHaveValue('Old details');
+    await goTo('Skills');
+    expect(box('skills')).toHaveValue('Driving, cooking');
   });
 
   it('cannot put words back after a job is removed', async () => {
     answer(200, { work: [{ number: 1, details: 'New' }] });
     render(<CvPage />);
-    type('ad', 'Cashier');
+    await goTo('Work');
     await click('Add a job');
+    await goTo('Fit to a job');
+    type('ad', 'Cashier');
     await click('Fit my CV to this job');
     await screen.findByText(/read every line/);
+    await click('Read Work');
     await click('Remove job 1');
+    await goTo('Fit to a job');
     expect(
       screen.queryByRole('button', { name: 'Put my own words back' }),
     ).toBeNull();
@@ -297,12 +346,16 @@ describe('writing help', () => {
     answer(200, { letter: 'I would like this job.' });
     render(<CvPage />);
     await userEvent.click(screen.getByRole('radio', { name: 'Cover letter' }));
+    await goTo('The job');
     type('reader', 'Mrs Phiri');
     type('job', 'Cashier');
+    await goTo('Letter');
     type('letter', 'my notes');
+    await goTo('Fit to a job');
     type('ad', 'Cashier wanted');
     await click('Write the letter for this job');
     await screen.findByText(/read every line/);
+    await click('Read Letter');
     expect(box('letter')).toHaveValue('I would like this job.');
     expect(sent()).toMatchObject({ job: 'Cashier', letter: 'my notes' });
     expect(JSON.stringify(sent())).not.toContain('Phiri');
@@ -314,10 +367,13 @@ describe('writing help', () => {
   ])('keeps the words when it fails with %i', async (status, body, says) => {
     answer(status, body);
     render(<CvPage />);
+    await goTo('About you');
     type('about', 'Old about');
+    await goTo('Fit to a job');
     type('ad', 'Cashier');
     await click('Fit my CV to this job');
     expect(await screen.findByRole('alert')).toHaveTextContent(says);
+    await goTo('About you');
     expect(box('about')).toHaveValue('Old about');
   });
 });

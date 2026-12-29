@@ -208,6 +208,9 @@ download.
   download icon with the count, and the time left. It shows only what the server has confirmed.
   Never call it a balance or a wallet, because there is no account behind it.
 - Say on the tool screen that it is free, or that the price comes before payment.
+- A long form, such as the CV, comes in steps: one card per step, a bar of steps that can each be
+  tapped, and Back and Next under the card. Next names the step it opens. Never put a step behind
+  another one: a user can open any step, and the last step lists them all and says what is missing.
 
 ## Words
 

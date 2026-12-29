@@ -1,7 +1,14 @@
 'use client';
 
-import { Plus } from 'lucide-react';
-import { type ChangeEvent, type FormEvent, useEffect, useState } from 'react';
+import { ArrowLeft, Plus } from 'lucide-react';
+import {
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { ChoicePicker } from '@/components/tools/choice-picker';
 import { ErrorMessage } from '@/components/tools/error-message';
@@ -14,7 +21,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { FormProblem } from '@/lib/pdf-text';
 
-import { type CvForm, drawCv, type Entry, type Look } from './draw-cv';
+import { type CvForm, drawCv, type Entry } from './draw-cv';
+import { LookPicker, StepBar, type StepId, stepNames, stepsFor } from './steps';
 import {
   applyDraft,
   type Draft,
@@ -26,12 +34,6 @@ import {
 const kinds: { value: CvForm['kind']; label: string }[] = [
   { value: 'cv', label: 'CV' },
   { value: 'letter', label: 'Cover letter' },
-];
-
-const looks: { value: Look; label: string }[] = [
-  { value: 'classic', label: 'Classic' },
-  { value: 'modern', label: 'Modern' },
-  { value: 'compact', label: 'Compact' },
 ];
 
 const emptyEntry: Entry = { title: '', place: '', dates: '', details: '' };
@@ -55,12 +57,19 @@ const emptyForm: CvForm = {
   letter: '',
 };
 
+const isFilled = (entry: Entry) => Object.values(entry).some((v) => v.trim());
+
+const count = (entries: Entry[], one: string) => {
+  const filled = entries.filter(isFilled).length;
+
+  return filled ? `${filled} ${one}${filled > 1 ? 's' : ''}` : 'None';
+};
+
 type EntryField = { label: string; placeholder?: string };
 
 /** Jobs or courses: the same four fields, as many times as needed. */
 function EntryList({
   id,
-  heading,
   one,
   title,
   place,
@@ -69,7 +78,6 @@ function EntryList({
   onChange,
 }: {
   id: string;
-  heading: string;
   /** What one entry is called, such as "job". */
   one: string;
   title: EntryField;
@@ -88,22 +96,22 @@ function EntryList({
         ),
       ),
   });
+  const name = one[0].toUpperCase() + one.slice(1);
 
   return (
-    <Card className="space-y-4 p-4">
-      <div>
-        <h2 className="text-lg font-medium">{heading}</h2>
-        <p className="text-sm text-gray-600">
-          Start with the newest. Leave this empty if you have none.
-        </p>
-      </div>
-      <ol className="divide-y">
+    <div className="space-y-3">
+      <ol className="space-y-3">
         {entries.map((_, index) => (
           <li
             key={index}
-            aria-label={`${heading} ${index + 1}`}
-            className="space-y-3 py-4 first:pt-0"
+            aria-label={`${name} ${index + 1}`}
+            className="space-y-3 rounded-2xl bg-gray-100 p-3"
           >
+            {entries.length > 1 && (
+              <h3 className="px-1 text-lg font-medium">
+                {name} {index + 1}
+              </h3>
+            )}
             <Input
               {...title}
               autoComplete="off"
@@ -148,37 +156,46 @@ function EntryList({
         <Plus aria-hidden className="size-5" />
         Add a {one}
       </Button>
-    </Card>
+    </div>
   );
 }
 
-/** Words the form for a job advert. The user checks the result in the form. */
+/** Which steps a draft changed, so the user can read them. */
+const changedSteps = (draft: Draft): StepId[] =>
+  (
+    [
+      [draft.about, 'you'],
+      [draft.work?.length, 'work'],
+      [draft.skills, 'more'],
+      [draft.letter, 'letter'],
+    ] as const
+  )
+    .filter(([changed]) => changed)
+    .map(([, step]) => step);
+
+/** Words the form for a job advert. The user checks the result in its step. */
 function WritingHelp({
   ad,
   isLetter,
   isWriting,
+  changed,
   onAdChange,
   onWrite,
   onUndo,
+  onGo,
 }: {
   ad: string;
   isLetter: boolean;
   isWriting: boolean;
+  /** The steps with new words. Only there after the words were changed. */
+  changed: StepId[] | null;
   onAdChange: (ad: string) => void;
   onWrite: () => void;
-  /** Only there after the words were changed. */
-  onUndo?: () => void;
+  onUndo: () => void;
+  onGo: (step: StepId) => void;
 }) {
   return (
-    <Card className="space-y-4 p-4">
-      <div>
-        <h2 className="text-lg font-medium">Fit it to a job, if you like</h2>
-        <p className="text-sm text-gray-600">
-          {isLetter
-            ? 'Paste the job advert. AI writes the letter from your notes above and what you filled in under CV.'
-            : 'Paste the job advert. AI rewrites your own words above to suit it. Job titles, employers and dates stay as they are.'}
-        </p>
-      </div>
+    <div className="space-y-4">
       <Textarea
         label="Job advert"
         maxLength={6000}
@@ -191,8 +208,8 @@ function WritingHelp({
         When you press the button, we send the advert and your work, education,
         skills, languages{isLetter ? ', letter, job, company' : ''} and words
         about you to Anthropic, the AI company that does the writing. We do not
-        send the name, phone, email, address or references boxes. We do not save
-        any of it.
+        send your name, phone, email, address or references. We do not save any
+        of it.
       </p>
       <Button
         className="w-full"
@@ -209,31 +226,83 @@ function WritingHelp({
         )}
       </Button>
       <div role="status">
-        {onUndo && (
-          <p className="text-sm font-medium">
-            We changed your words above. AI makes mistakes: read every line, and
-            take out anything that is not true.
-          </p>
+        {changed && (
+          <div className="animate-rise space-y-3 rounded-2xl bg-field-cyan p-4">
+            <p className="font-medium">
+              We changed your words. AI makes mistakes: read every line, and
+              take out anything that is not true.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {changed.map((step) => (
+                <Button
+                  key={step}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onGo(step)}
+                >
+                  Read {stepNames[step]}
+                </Button>
+              ))}
+            </div>
+          </div>
         )}
       </div>
-      {onUndo && (
+      {changed && (
         <Button className="w-full" variant="ghost" onClick={onUndo}>
           Put my own words back
         </Button>
       )}
-    </Card>
+    </div>
+  );
+}
+
+/** One line of the last step: a step, what is in it, and a way back to it. */
+function CheckRow({
+  step,
+  summary,
+  onGo,
+}: {
+  step: StepId;
+  summary: string;
+  onGo: (step: StepId) => void;
+}) {
+  return (
+    <li className="flex items-center gap-3 py-2">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{stepNames[step]}</p>
+        <p className="text-sm wrap-anywhere text-gray-600">{summary}</p>
+      </div>
+      <Button
+        aria-label={`Change ${stepNames[step]}`}
+        size="sm"
+        variant="ghost"
+        onClick={() => onGo(step)}
+      >
+        Change
+      </Button>
+    </li>
   );
 }
 
 export function CvBuilder() {
   const [form, setForm] = useState(emptyForm);
+  const [step, setStep] = useState<StepId>('start');
   const [output, setOutput] = useState<PdfOutput | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'pdf' | 'words' | null>(null);
   const [ad, setAd] = useState('');
   const [before, setBefore] = useState<Draft | null>(null);
+  const [changed, setChanged] = useState<StepId[] | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isFirstStep = useRef(true);
+  // A required box was empty: point at it once its step shows
+  const shouldCheck = useRef(false);
   const isLetter = form.kind === 'letter';
   const isTouched = form !== emptyForm;
+  const steps = stepsFor(form.kind, writerOn());
+  const at = steps.indexOf(step);
+  const next = steps[at + 1];
 
   // Nothing is saved, so ask before a long form is lost
   useEffect(() => {
@@ -245,13 +314,30 @@ export function CvBuilder() {
     return () => window.removeEventListener('beforeunload', ask);
   }, [isTouched]);
 
-  const change = (next: Partial<CvForm>) => {
-    setForm((previous) => ({ ...previous, ...next }));
+  // A new step is read out from its heading, and starts at the top
+  useEffect(() => {
+    if (isFirstStep.current) {
+      isFirstStep.current = false;
+
+      return;
+    }
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'start' });
+    if (shouldCheck.current) formRef.current?.reportValidity();
+    shouldCheck.current = false;
+  }, [step]);
+
+  const change = (nextForm: Partial<CvForm>) => {
+    setForm((previous) => ({ ...previous, ...nextForm }));
     setOutput(null);
     setError('');
     // The old words go back by the place of a job, so not after jobs move
-    if (next.kind || (next.work && next.work.length !== form.work.length)) {
+    if (
+      nextForm.kind ||
+      (nextForm.work && nextForm.work.length !== form.work.length)
+    ) {
       setBefore(null);
+      setChanged(null);
     }
   };
   const field = (
@@ -263,8 +349,35 @@ export function CvBuilder() {
       change({ [key]: event.target.value }),
   });
 
+  const go = (to: StepId) => {
+    setError('');
+    setStep(to);
+  };
+  const goNext = () => {
+    if (next && formRef.current?.reportValidity() !== false) go(next);
+  };
+
+  /** The first step with a required box left empty. */
+  const missing = (): StepId | null => {
+    if (!form.name.trim() || !form.phone.trim()) return 'you';
+    if (isLetter && !form.job.trim()) return 'job';
+    if (isLetter && !form.letter.trim()) return 'letter';
+
+    return null;
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    // Enter in a box moves on, as the Next button does
+    if (step !== 'make') return goNext();
+    const empty = missing();
+
+    if (empty) {
+      shouldCheck.current = true;
+      go(empty);
+
+      return;
+    }
     setOutput(null);
     setError('');
     setBusy('pdf');
@@ -290,12 +403,14 @@ export function CvBuilder() {
     setOutput(null);
     setError('');
     setBefore(null);
+    setChanged(null);
     setBusy('words');
     try {
       const draft = await writeDraft(form, ad);
 
       setForm(applyDraft(form, draft));
       setBefore(wordsBefore(form, draft));
+      setChanged(changedSteps(draft));
     } catch (reason) {
       setError(
         reason instanceof FormProblem
@@ -306,191 +421,283 @@ export function CvBuilder() {
     setBusy(null);
   };
 
+  const isDone = (id: StepId): boolean =>
+    ({
+      start: step !== 'start',
+      you: Boolean(form.name.trim() && form.phone.trim()),
+      work: form.work.some(isFilled),
+      education: form.education.some(isFilled),
+      more: Boolean((form.skills + form.languages + form.references).trim()),
+      job: Boolean(form.job.trim()),
+      letter: Boolean(form.letter.trim()),
+      fit: changed !== null,
+      make: output !== null,
+    })[id];
+
+  const hints: Record<StepId, string> = {
+    start:
+      'We do not save what you type. If you close this page, you have to type it again.',
+    you: 'How an employer can reach you.',
+    work: 'Start with the newest. Leave it empty if you have none.',
+    education: 'Start with the newest. Leave it empty if you have none.',
+    more: 'What you can do, and who can speak for you.',
+    job: 'The job you want, and who the letter goes to.',
+    letter:
+      'Write it in your own words. We add the date, the greeting and the ending.',
+    fit: isLetter
+      ? 'If you like, paste the job advert. AI writes the letter from your notes and your CV details.'
+      : 'If you like, paste the job advert. AI rewrites your own words to suit it. Job titles, employers and dates stay as they are.',
+    make: 'Check what you filled in, then make the PDF.',
+  };
+
+  const filledNames = (pairs: [string, string][]) =>
+    pairs
+      .filter(([value]) => value.trim())
+      .map(([, label]) => label)
+      .join(', ') || 'None';
+
+  const summaries: Partial<Record<StepId, string>> = {
+    start: `${isLetter ? 'Cover letter' : 'CV'}, ${form.look} style`,
+    you:
+      [form.name, form.phone].filter((v) => v.trim()).join(', ') ||
+      'Not filled in',
+    work: count(form.work, 'job'),
+    education: count(form.education, 'course'),
+    more: filledNames([
+      [form.skills, 'Skills'],
+      [form.languages, 'Languages'],
+      [form.references, 'References'],
+    ]),
+    job: form.job.trim() || 'Not filled in',
+    letter: form.letter.trim()
+      ? `${form.letter.trim().split(/\s+/).length} words`
+      : 'Not filled in',
+  };
+
+  const body: Record<StepId, () => ReactNode> = {
+    start: () => (
+      <>
+        <ChoicePicker
+          legend="What do you need?"
+          name="kind"
+          options={kinds}
+          value={form.kind}
+          onChange={(kind) => change({ kind })}
+        />
+        <LookPicker value={form.look} onChange={(look) => change({ look })} />
+      </>
+    ),
+    you: () => (
+      <>
+        <Input
+          required
+          autoComplete="name"
+          label="Full name"
+          maxLength={80}
+          {...field('name')}
+        />
+        <Input
+          required
+          autoComplete="tel"
+          inputMode="tel"
+          label="Phone"
+          maxLength={40}
+          {...field('phone')}
+        />
+        <Input
+          autoComplete="email"
+          label="Email"
+          maxLength={100}
+          type="email"
+          {...field('email')}
+        />
+        <Input
+          autoComplete="street-address"
+          label="Address or town"
+          maxLength={150}
+          {...field('address')}
+        />
+        {!isLetter && (
+          <Textarea
+            label="A few words about you"
+            maxLength={800}
+            placeholder="Such as: a careful driver with 5 years of experience"
+            {...field('about')}
+          />
+        )}
+      </>
+    ),
+    work: () => (
+      <EntryList
+        details={{
+          label: 'What you did, one per line',
+          placeholder: 'Served customers',
+        }}
+        entries={form.work}
+        id="work"
+        one="job"
+        place={{ label: 'Employer', placeholder: 'Company, town' }}
+        title={{ label: 'Job title', placeholder: 'Shop assistant' }}
+        onChange={(work) => change({ work })}
+      />
+    ),
+    education: () => (
+      <EntryList
+        details={{ label: 'Results, one per line', placeholder: 'Merit' }}
+        entries={form.education}
+        id="education"
+        one="course"
+        place={{ label: 'School or college' }}
+        title={{
+          label: 'Certificate or course',
+          placeholder: 'Grade 12 Certificate',
+        }}
+        onChange={(education) => change({ education })}
+      />
+    ),
+    more: () => (
+      <>
+        <Textarea
+          label="Skills, one per line"
+          maxLength={1000}
+          {...field('skills')}
+        />
+        <Input
+          autoComplete="off"
+          label="Languages"
+          maxLength={150}
+          placeholder="English, Bemba, Nyanja"
+          {...field('languages')}
+        />
+        <Textarea
+          label="References"
+          maxLength={800}
+          placeholder="Name, job and phone number. Ask them first."
+          {...field('references')}
+        />
+      </>
+    ),
+    job: () => (
+      <>
+        <Input
+          required
+          autoComplete="off"
+          label="Job you want"
+          maxLength={120}
+          {...field('job')}
+        />
+        <Input
+          autoComplete="off"
+          label="Who reads it, if you know"
+          maxLength={80}
+          placeholder="Mrs Phiri"
+          {...field('reader')}
+        />
+        <Textarea
+          label="Company and its address"
+          maxLength={300}
+          {...field('company')}
+        />
+      </>
+    ),
+    letter: () => (
+      <Textarea
+        required
+        label="Your letter"
+        maxLength={5000}
+        placeholder="Why you want this job, what you have done before, and when you can start"
+        rows={12}
+        {...field('letter')}
+      />
+    ),
+    fit: () => (
+      <WritingHelp
+        ad={ad}
+        changed={changed}
+        isLetter={isLetter}
+        isWriting={busy === 'words'}
+        onAdChange={setAd}
+        onGo={go}
+        onUndo={() => {
+          if (before) change(applyDraft(form, before));
+          setBefore(null);
+          setChanged(null);
+        }}
+        onWrite={handleWrite}
+      />
+    ),
+    make: () => (
+      <ul className="divide-y">
+        {steps
+          .filter((id) => summaries[id])
+          .map((id) => (
+            <CheckRow key={id} step={id} summary={summaries[id]!} onGo={go} />
+          ))}
+      </ul>
+    ),
+  };
+
   return (
     <ToolPage id="cv-builder">
-      <form onSubmit={handleSubmit}>
-        <fieldset className="space-y-5" disabled={busy !== null}>
-          <Card className="space-y-4 p-4">
-            <ChoicePicker
-              legend="What do you need?"
-              name="kind"
-              options={kinds}
-              value={form.kind}
-              onChange={(kind) => change({ kind })}
-            />
-            <ChoicePicker
-              legend="Style"
-              name="look"
-              options={looks}
-              value={form.look}
-              onChange={(look) => change({ look })}
-            />
-            <p className="text-sm text-gray-600">
-              We do not save what you type. If you close this page, you have to
-              type it again.
-            </p>
-          </Card>
+      <form ref={formRef} onSubmit={handleSubmit}>
+        <fieldset className="space-y-4" disabled={busy !== null}>
+          <StepBar current={step} isDone={isDone} steps={steps} onGo={go} />
 
-          <Card className="space-y-4 p-4">
-            <h2 className="text-lg font-medium">About you</h2>
-            <Input
-              required
-              autoComplete="name"
-              label="Full name"
-              maxLength={80}
-              {...field('name')}
-            />
-            <Input
-              required
-              autoComplete="tel"
-              inputMode="tel"
-              label="Phone"
-              maxLength={40}
-              {...field('phone')}
-            />
-            <Input
-              autoComplete="email"
-              label="Email"
-              maxLength={100}
-              type="email"
-              {...field('email')}
-            />
-            <Input
-              autoComplete="street-address"
-              label="Address or town"
-              maxLength={150}
-              {...field('address')}
-            />
-            {!isLetter && (
-              <Textarea
-                label="A few words about you"
-                maxLength={800}
-                placeholder="Such as: a careful driver with 5 years of experience"
-                {...field('about')}
-              />
-            )}
-          </Card>
-
-          {isLetter ? (
-            <Card className="space-y-4 p-4">
-              <h2 className="text-lg font-medium">The letter</h2>
-              <Input
-                required
-                autoComplete="off"
-                label="Job you want"
-                maxLength={120}
-                {...field('job')}
-              />
-              <Input
-                autoComplete="off"
-                label="Who reads it, if you know"
-                maxLength={80}
-                placeholder="Mrs Phiri"
-                {...field('reader')}
-              />
-              <Textarea
-                label="Company and its address"
-                maxLength={300}
-                {...field('company')}
-              />
-              <Textarea
-                required
-                label="Your letter"
-                maxLength={5000}
-                placeholder="Why you want this job, what you have done before, and when you can start"
-                rows={10}
-                {...field('letter')}
-              />
+          <Card className="space-y-5 rounded-4xl p-4 sm:p-6">
+            <div className="space-y-1">
               <p className="text-sm text-gray-600">
-                We add today&apos;s date, the greeting and the ending.
+                {at + 1} of {steps.length}
               </p>
-            </Card>
-          ) : (
-            <>
-              <EntryList
-                details={{
-                  label: 'What you did, one per line',
-                  placeholder: 'Served customers',
-                }}
-                entries={form.work}
-                heading="Work"
-                id="work"
-                one="job"
-                place={{ label: 'Employer', placeholder: 'Company, town' }}
-                title={{ label: 'Job title', placeholder: 'Shop assistant' }}
-                onChange={(work) => change({ work })}
-              />
-              <EntryList
-                details={{
-                  label: 'Results, one per line',
-                  placeholder: 'Merit',
-                }}
-                entries={form.education}
-                heading="Education and training"
-                id="education"
-                one="course"
-                place={{ label: 'School or college' }}
-                title={{
-                  label: 'Certificate or course',
-                  placeholder: 'Grade 12 Certificate',
-                }}
-                onChange={(education) => change({ education })}
-              />
-              <Card className="space-y-4 p-4">
-                <h2 className="text-lg font-medium">More</h2>
-                <Textarea
-                  label="Skills, one per line"
-                  maxLength={1000}
-                  {...field('skills')}
-                />
-                <Input
-                  autoComplete="off"
-                  label="Languages"
-                  maxLength={150}
-                  placeholder="English, Bemba, Nyanja"
-                  {...field('languages')}
-                />
-                <Textarea
-                  label="References"
-                  maxLength={800}
-                  placeholder="Name, job and phone number. Ask them first."
-                  {...field('references')}
-                />
-              </Card>
-            </>
-          )}
+              <h2
+                ref={heading}
+                className="scroll-mt-20 text-2xl leading-tight font-medium outline-none sm:text-3xl"
+                tabIndex={-1}
+              >
+                {step === 'make'
+                  ? isLetter
+                    ? 'Make the letter'
+                    : 'Make the CV'
+                  : stepNames[step]}
+              </h2>
+              <p className="text-sm text-gray-600">{hints[step]}</p>
+            </div>
 
-          {writerOn() && (
-            <WritingHelp
-              ad={ad}
-              isLetter={isLetter}
-              isWriting={busy === 'words'}
-              onAdChange={setAd}
-              onUndo={
-                before
-                  ? () => {
-                      change(applyDraft(form, before));
-                      setBefore(null);
-                    }
-                  : undefined
-              }
-              onWrite={handleWrite}
-            />
-          )}
+            <div key={step} className="animate-rise space-y-4">
+              {body[step]()}
+            </div>
+          </Card>
 
-          <Button className="w-full" type="submit">
-            {busy === 'pdf' ? (
-              <Working />
-            ) : isLetter ? (
-              'Make the letter'
-            ) : (
-              'Make the CV'
+          <div className="flex gap-2">
+            {at > 0 && (
+              <Button
+                aria-label="Back"
+                className="w-14 px-0"
+                variant="outline"
+                onClick={() => go(steps[at - 1])}
+              >
+                <ArrowLeft aria-hidden className="size-5" />
+              </Button>
             )}
-          </Button>
+            {step === 'make' ? (
+              <Button className="flex-1" type="submit">
+                {busy === 'pdf' ? (
+                  <Working />
+                ) : isLetter ? (
+                  'Make the letter'
+                ) : (
+                  'Make the CV'
+                )}
+              </Button>
+            ) : (
+              <Button className="flex-1" type="submit">
+                Next: {stepNames[next]}
+              </Button>
+            )}
+          </div>
         </fieldset>
       </form>
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      {output && <PdfResult output={output} />}
+      {step === 'make' && output && <PdfResult output={output} />}
     </ToolPage>
   );
 }

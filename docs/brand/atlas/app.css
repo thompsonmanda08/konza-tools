@@ -23,6 +23,7 @@
     --color-white: #fff;
     --spacing: 0.25rem;
     --container-sm: 24rem;
+    --container-md: 28rem;
     --container-lg: 32rem;
     --container-2xl: 42rem;
     --container-6xl: 72rem;
@@ -378,6 +379,9 @@
   .mt-1 {
     margin-top: var(--spacing);
   }
+  .mt-1\.5 {
+    margin-top: calc(var(--spacing) * 1.5);
+  }
   .mt-2 {
     margin-top: calc(var(--spacing) * 2);
   }
@@ -465,6 +469,13 @@
   .aspect-3\/4 {
     aspect-ratio: 3/4;
   }
+  .aspect-\[4\/5\] {
+    aspect-ratio: 4/5;
+  }
+  .size-4 {
+    width: calc(var(--spacing) * 4);
+    height: calc(var(--spacing) * 4);
+  }
   .size-5 {
     width: calc(var(--spacing) * 5);
     height: calc(var(--spacing) * 5);
@@ -509,8 +520,14 @@
     width: 100%;
     height: 100%;
   }
+  .h-1 {
+    height: var(--spacing);
+  }
   .h-1\.5 {
     height: calc(var(--spacing) * 1.5);
+  }
+  .h-2 {
+    height: calc(var(--spacing) * 2);
   }
   .h-3 {
     height: calc(var(--spacing) * 3);
@@ -572,11 +589,26 @@
   .w-2\/3 {
     width: calc(2 / 3 * 100%);
   }
+  .w-2\/5 {
+    width: calc(2 / 5 * 100%);
+  }
+  .w-3\/4 {
+    width: calc(3 / 4 * 100%);
+  }
+  .w-3\/5 {
+    width: calc(3 / 5 * 100%);
+  }
+  .w-4\/5 {
+    width: calc(4 / 5 * 100%);
+  }
   .w-5 {
     width: calc(var(--spacing) * 5);
   }
   .w-11 {
     width: calc(var(--spacing) * 11);
+  }
+  .w-14 {
+    width: calc(var(--spacing) * 14);
   }
   .w-16 {
     width: calc(var(--spacing) * 16);
@@ -807,6 +839,9 @@
   .gap-1 {
     gap: var(--spacing);
   }
+  .gap-1\.5 {
+    gap: calc(var(--spacing) * 1.5);
+  }
   .gap-2 {
     gap: calc(var(--spacing) * 2);
   }
@@ -1007,6 +1042,9 @@
   .bg-gray-200 {
     background-color: var(--color-gray-200);
   }
+  .bg-gray-300 {
+    background-color: var(--color-gray-300);
+  }
   .bg-gray-900 {
     background-color: var(--color-gray-900);
   }
@@ -1094,6 +1132,9 @@
   .p-2 {
     padding: calc(var(--spacing) * 2);
   }
+  .p-3 {
+    padding: calc(var(--spacing) * 3);
+  }
   .p-4 {
     padding: calc(var(--spacing) * 4);
   }
@@ -1105,6 +1146,9 @@
   }
   .px-0 {
     padding-inline: 0px;
+  }
+  .px-0\.5 {
+    padding-inline: calc(var(--spacing) * 0.5);
   }
   .px-1 {
     padding-inline: var(--spacing);
@@ -1454,6 +1498,15 @@
       --tw-translate-y: calc(var(--spacing) * -1);
       translate: var(--tw-translate-x) var(--tw-translate-y);
     }
+    :is(:where(.group):hover .group-hover\:bg-cyan) {
+      background-color: var(--color-cyan);
+    }
+    :is(:where(.group):hover .group-hover\:bg-gray-400) {
+      background-color: var(--color-gray-400);
+    }
+    :is(:where(.group):hover .group-hover\:bg-gray-900) {
+      background-color: var(--color-gray-900);
+    }
   }
   .placeholder\:text-gray-500::placeholder {
     color: var(--color-gray-500);
@@ -1474,6 +1527,9 @@
     display: none;
   }
   @media (hover: hover) {
+    .hover\:border-gray-500:hover {
+      border-color: var(--color-gray-500);
+    }
     .hover\:bg-gray-100:hover {
       background-color: var(--color-gray-100);
     }
@@ -1553,6 +1609,13 @@
     --tw-ring-offset-width: 2px;
     --tw-ring-offset-shadow: var(--tw-ring-inset, ) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
   }
+  .focus-visible\:outline-2:focus-visible {
+    outline-style: var(--tw-outline-style);
+    outline-width: 2px;
+  }
+  .focus-visible\:outline-offset-2:focus-visible {
+    outline-offset: 2px;
+  }
   .focus-visible\:outline-accent:focus-visible {
     outline-color: var(--accent);
   }
@@ -1589,6 +1652,9 @@
   }
   .has-checked\:border-gray-900:has(:checked) {
     border-color: var(--color-gray-900);
+  }
+  .has-checked\:bg-field-cyan:has(:checked) {
+    background-color: var(--color-field-cyan);
   }
   .has-checked\:bg-gray-900:has(:checked) {
     background-color: var(--color-gray-900);
@@ -1664,6 +1730,9 @@
     .sm\:w-auto {
       width: auto;
     }
+    .sm\:max-w-md {
+      max-width: var(--container-md);
+    }
     .sm\:gap-x-4 {
       column-gap: calc(var(--spacing) * 4);
     }
@@ -1678,6 +1747,12 @@
     }
     .sm\:rounded-4xl {
       border-radius: var(--radius-4xl);
+    }
+    .sm\:p-2\.5 {
+      padding: calc(var(--spacing) * 2.5);
+    }
+    .sm\:p-6 {
+      padding: calc(var(--spacing) * 6);
     }
     .sm\:px-3 {
       padding-inline: calc(var(--spacing) * 3);
@@ -1832,6 +1907,9 @@
   }
   .\[\&_li\]\:list-disc li {
     list-style-type: disc;
+  }
+  .\[\&_span\]\:shrink-0 span {
+    flex-shrink: 0;
   }
   :where(.\[\&_ul\]\:space-y-2 ul > :not(:last-child)) {
     --tw-space-y-reverse: 0;
