@@ -200,9 +200,12 @@ describe('the screen', () => {
   const click = (name: string) =>
     userEvent.click(screen.getByRole('button', { name }));
 
-  function fillIn() {
+  /** From the first step, with the business filled in, to the last. */
+  async function fillIn() {
+    await click('Next: Customer');
     type(/Customer name/, 'Banda');
     type(/^(Invoice|Quotation|Receipt) number/, 'A/7');
+    await click('Next: Items');
     type(/^Item 1/, 'Cement');
     type(/Price each/, '185.50');
   }
@@ -210,12 +213,14 @@ describe('the screen', () => {
   it('makes a receipt, and remembers only the business', async () => {
     const { unmount } = render(<InvoicePage />);
 
-    expect(screen.getByLabelText(/^Date/)).not.toHaveValue('');
     await userEvent.click(screen.getByRole('radio', { name: 'Receipt' }));
-    expect(screen.queryByLabelText('Due date')).toBeNull();
     type(/Business name/, 'Mwansa Hardware');
     type('Phone', '0971234567');
-    fillIn();
+    await click('Next: Customer');
+    expect(screen.getByLabelText(/^Date/)).not.toHaveValue('');
+    expect(screen.queryByLabelText('Due date')).toBeNull();
+    await click('Back');
+    await fillIn();
     await click('Add an item');
     await click('Remove item 2');
     expect(screen.getAllByText('K185.50')).toHaveLength(2);
@@ -232,17 +237,20 @@ describe('the screen', () => {
       '{"name":"Mwansa Hardware","address":"","tpin":""}',
     );
 
-    // A change makes the PDF out of date
-    type('Note', 'Paid in cash');
+    // Back to the form, as it was
+    await click('Change the receipt');
     expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
+    expect(screen.getByLabelText(/^Item 1/, { selector: 'input' })).toHaveValue(
+      'Cement',
+    );
 
     unmount();
     render(<InvoicePage />);
     expect(screen.getByLabelText(/Business name/)).toHaveValue(
       'Mwansa Hardware',
     );
-    fillIn();
     await userEvent.click(screen.getByRole('checkbox'));
+    await fillIn();
     await click('Make the invoice');
     await screen.findByRole('button', { name: 'Download invoice-A-7.pdf' });
     expect(localStorage).toHaveLength(0);
@@ -264,7 +272,7 @@ describe('the screen', () => {
     localStorage.setItem('konza-business', 'not JSON');
     render(<InvoicePage />);
     type(/Business name/, 'Mwansa Hardware');
-    fillIn();
+    await fillIn();
     type(/Price each/, 'cheap');
     await click('Make the invoice');
     expect(await screen.findByRole('alert')).toHaveTextContent('Item 1');
@@ -281,7 +289,7 @@ describe('the screen', () => {
     vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(blocked);
     render(<InvoicePage />);
     type(/Business name/, 'Mwansa Hardware');
-    fillIn();
+    await fillIn();
     await click('Make the invoice');
     expect(
       await screen.findByRole('button', { name: 'Download invoice-A-7.pdf' }),

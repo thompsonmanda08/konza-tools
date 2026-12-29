@@ -18,11 +18,13 @@ export function PdfResult({
   output,
   onDownload,
   onBack,
+  backLabel = 'Back to your files',
   children,
 }: PropsWithChildren<{
   output: PdfOutput;
   onDownload?: () => void;
   onBack?: () => void;
+  backLabel?: string;
 }>) {
   return (
     <section aria-label="Result" className="space-y-3">
@@ -42,7 +44,7 @@ export function PdfResult({
       {onBack && (
         <Button className="w-full" variant="outline" onClick={onBack}>
           <ArrowLeft aria-hidden className="size-5" />
-          Back to your files
+          {backLabel}
         </Button>
       )}
       <NextTools />

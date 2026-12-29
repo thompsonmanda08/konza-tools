@@ -13,6 +13,7 @@ import {
 import { ChoicePicker } from '@/components/tools/choice-picker';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
+import { StepBar } from '@/components/tools/step-bar';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { FormProblem } from '@/lib/pdf-text';
 
 import { type CvForm, drawCv, type Entry } from './draw-cv';
-import { LookPicker, StepBar, type StepId, stepNames, stepsFor } from './steps';
+import { LookPicker, type StepId, stepNames, stepsFor } from './steps';
 import {
   applyDraft,
   type Draft,
@@ -641,7 +642,13 @@ export function CvBuilder() {
     <ToolPage id="cv-builder">
       <form ref={formRef} onSubmit={handleSubmit}>
         <fieldset className="space-y-4" disabled={busy !== null}>
-          <StepBar current={step} isDone={isDone} steps={steps} onGo={go} />
+          <StepBar
+            current={step}
+            isDone={isDone}
+            names={stepNames}
+            steps={steps}
+            onGo={go}
+          />
 
           <Card className="space-y-5 rounded-4xl p-4 sm:p-6">
             <div className="space-y-1">
