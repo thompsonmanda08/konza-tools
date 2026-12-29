@@ -5,17 +5,24 @@ import { type FormEvent, useState } from 'react';
 
 import { ErrorMessage } from '@/components/tools/error-message';
 import { FilePicker } from '@/components/tools/file-picker';
+import { PasswordForm } from '@/components/tools/password-form';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PasswordNeeded } from '@/lib/pdf-load';
 
 import { countPages, parsePages, takePages } from './split-pdf';
 
 export function PDFSplit() {
-  const [source, setSource] = useState<{ file: File; pages: number } | null>(
+  const [source, setSource] = useState<{
+    file: File;
+    pages: number;
+    password?: string;
+  } | null>(null);
+  const [locked, setLocked] = useState<{ file: File; isWrong: boolean } | null>(
     null,
   );
   const [wanted, setWanted] = useState('');
@@ -23,18 +30,21 @@ export function PDFSplit() {
   const [error, setError] = useState('');
   const [isWorking, setIsWorking] = useState(false);
 
-  const handleChoose = async ([file]: File[]) => {
+  const open = async (file: File, password?: string) => {
     setSource(null);
     setOutput(null);
     setError('');
-    setWanted('');
     setIsWorking(true);
     try {
-      setSource({ file, pages: await countPages(file) });
-    } catch {
-      setError(
-        `Could not read ${file.name}. It may be damaged or locked with a password.`,
-      );
+      setSource({ file, pages: await countPages(file, password), password });
+      setLocked(null);
+    } catch (reason) {
+      if (reason instanceof PasswordNeeded) {
+        setLocked({ file, isWrong: reason.isWrong });
+      } else {
+        setLocked(null);
+        setError(`Could not read ${file.name}. It may be damaged.`);
+      }
     }
     setIsWorking(false);
   };
@@ -57,7 +67,7 @@ export function PDFSplit() {
     setIsWorking(true);
     try {
       setOutput({
-        blob: await takePages(source.file, pages),
+        blob: await takePages(source.file, pages, source.password),
         name: source.file.name.replace(/(\.pdf)?$/i, '_pages.pdf'),
         pages: pages.length,
       });
@@ -75,14 +85,26 @@ export function PDFSplit() {
         icon={FileText}
         label="Choose a PDF"
         multiple={false}
-        chosen={source?.file.name}
+        chosen={(source?.file ?? locked?.file)?.name}
         text={
           source
             ? `Pages: ${source.pages}. Tap to change`
             : 'Tap to choose a PDF'
         }
-        onChoose={handleChoose}
+        onChoose={([file]) => {
+          setWanted('');
+          void open(file);
+        }}
       />
+      {locked && (
+        <PasswordForm
+          isDisabled={isWorking}
+          isWrong={locked.isWrong}
+          name={locked.file.name}
+          note="The new PDF gets the same password."
+          onSubmit={(password) => void open(locked.file, password)}
+        />
+      )}
       {source && (
         <Card className="rounded-2xl p-4">
           <form className="space-y-4" onSubmit={handleSplit}>

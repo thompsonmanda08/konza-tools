@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 
 import { type Field, readFields } from '@/lib/pdf-fields';
+import { PasswordNeeded } from '@/lib/pdf-load';
 import { FormProblem } from '@/lib/pdf-text';
 
 const worker = new URL(
@@ -39,8 +40,7 @@ export type PdfView = {
   close(): Promise<void>;
 };
 
-/** The file is locked, and the password is missing or wrong. */
-export class PasswordNeeded extends Error {}
+export { PasswordNeeded };
 
 const viewerProblem = () =>
   new FormProblem(
@@ -72,7 +72,9 @@ export async function openPdf(file: Blob, password?: string): Promise<PdfView> {
   } catch (reason) {
     await task.destroy();
     if (!(reason instanceof Error)) throw reason;
-    if (reason.name === 'PasswordException') throw new PasswordNeeded();
+    if (reason.name === 'PasswordException') {
+      throw new PasswordNeeded(password !== undefined);
+    }
     if (/worker/i.test(reason.message)) throw viewerProblem();
     throw reason;
   }

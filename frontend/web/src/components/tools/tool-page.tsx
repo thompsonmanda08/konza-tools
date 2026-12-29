@@ -6,10 +6,18 @@ import { FreeTool } from '@/components/payment/free-tool';
 import { UnusedPayment } from '@/components/payment/unused-payment';
 import { ToolPicture } from '@/components/tools/tool-picture';
 import { paymentsOn } from '@/lib/payments';
+import { cn } from '@/lib/utils';
 import { tools } from '@/tools/registry';
 
-/** Page frame every tool uses: back link, picture, name and description. */
-export function ToolPage({ id, children }: PropsWithChildren<{ id: string }>) {
+/**
+ * Page frame every tool uses: back link, picture, name and description.
+ * `isWide`: room for a grid of files and a side panel on a large screen.
+ */
+export function ToolPage({
+  id,
+  isWide,
+  children,
+}: PropsWithChildren<{ id: string; isWide?: boolean }>) {
   const tool = tools.find((item) => item.id === id);
 
   if (!tool) throw new Error(`Tool "${id}" is not in src/tools/registry.ts`);
@@ -19,7 +27,12 @@ export function ToolPage({ id, children }: PropsWithChildren<{ id: string }>) {
     : 'Free for now.';
 
   return (
-    <div className="mx-auto max-w-2xl px-4 pt-2 pb-16 lg:pt-6">
+    <div
+      className={cn(
+        'mx-auto max-w-2xl px-4 pt-2 pb-16 lg:pt-6',
+        isWide && 'lg:max-w-6xl',
+      )}
+    >
       {/* Phone: arrow and name on one line. Wider: the picture joins in */}
       <div className="mb-4 grid grid-cols-[auto_1fr] items-center sm:mb-6 sm:gap-x-4">
         <Link

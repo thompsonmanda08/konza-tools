@@ -58,7 +58,56 @@ describe('mergePdfs', () => {
 
     await expect(mergePdfs([locked])).rejects.toMatchObject({
       fileName: 'lock.pdf',
+      isLocked: true,
     });
+    await expect(
+      mergePdfs([{ file: locked, password: 'wrong' }]),
+    ).rejects.toMatchObject({ isLocked: true });
+
+    const { pages, blob } = await mergePdfs([
+      await pdf('a.pdf', 101),
+      { file: locked, password: 'secret' },
+    ]);
+
+    expect(pages).toBe(2);
+    // The joined PDF has no password
+    expect(await widths(blob)).toHaveLength(2);
+  });
+
+  it('opens a PDF that only limits changes, with no password', async () => {
+    const document = await PDFDocument.create();
+
+    document.addPage([150, 500]);
+    document.encrypt({ userPassword: '', ownerPassword: 'owner' });
+    const limited = new File([(await document.save()) as BlobPart], 'l.pdf');
+
+    expect((await mergePdfs([limited])).pages).toBe(1);
+  });
+});
+
+describe('takePages', () => {
+  it('gives a locked PDF the same password', async () => {
+    const document = await PDFDocument.create();
+
+    [101, 102].forEach((width) => document.addPage([width, 500]));
+    document.encrypt({ userPassword: 'secret', ownerPassword: 'secret' });
+    const locked = new File([(await document.save()) as BlobPart], 'l.pdf');
+
+    await expect(countPages(locked)).rejects.toMatchObject({ isWrong: false });
+    await expect(countPages(locked, 'no')).rejects.toMatchObject({
+      isWrong: true,
+    });
+    expect(await countPages(locked, 'secret')).toBe(2);
+
+    const blob = await takePages(locked, [2], 'secret');
+    const result = await PDFDocument.load(await blob.arrayBuffer(), {
+      password: 'secret',
+    });
+
+    expect(result.getPage(0).getWidth()).toBe(102);
+    await expect(PDFDocument.load(await blob.arrayBuffer())).rejects.toThrow(
+      /encrypted/,
+    );
   });
 });
 

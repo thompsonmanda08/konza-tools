@@ -1,6 +1,7 @@
 import type { PDFDict, PDFRawStream } from '@cantoo/pdf-lib';
 
 import { encodeImage, fitWithin } from '@/lib/images';
+import { loadPdf, lockLikeSource } from '@/lib/pdf-load';
 
 /** The longest side of a picture in pixels, and its JPEG quality. */
 export const strengths = {
@@ -74,10 +75,11 @@ export async function compressPdf(
   file: Blob,
   strength: Strength,
   onProgress: (done: number, total: number) => void,
+  password?: string,
 ): Promise<{ blob: Blob; pages: number; sample: Blob | null }> {
   const lib = await import('@cantoo/pdf-lib');
   const { PDFArray, PDFName, PDFNumber } = lib;
-  const pdf = await lib.PDFDocument.load(await file.arrayBuffer());
+  const pdf = await loadPdf(file, password);
   const { side, quality } = strengths[strength];
   const name = (text: string) => PDFName.of(text);
 
@@ -197,6 +199,8 @@ export async function compressPdf(
       // A picture that this browser cannot read stays as it is
     }
   }
+
+  lockLikeSource(pdf, password);
 
   return {
     blob: new Blob([(await pdf.save()) as BlobPart], {

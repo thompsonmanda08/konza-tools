@@ -1,3 +1,5 @@
+import { loadPdf, lockLikeSource } from '@/lib/pdf-load';
+
 /** Reads "1-3, 5" as page numbers in that order, or null when it makes no sense. */
 export function parsePages(text: string, pageCount: number): number[] | null {
   const pages: number[] = [];
@@ -16,16 +18,24 @@ export function parsePages(text: string, pageCount: number): number[] | null {
   return [...new Set(pages)];
 }
 
-export async function countPages(file: Blob): Promise<number> {
-  const { PDFDocument } = await import('@cantoo/pdf-lib');
-
-  return (await PDFDocument.load(await file.arrayBuffer())).getPageCount();
+export async function countPages(
+  file: Blob,
+  password?: string,
+): Promise<number> {
+  return (await loadPdf(file, password)).getPageCount();
 }
 
-/** Makes a new PDF from the given pages, numbered from 1. */
-export async function takePages(file: Blob, pages: number[]): Promise<Blob> {
+/**
+ * Makes a new PDF from the given pages, numbered from 1. A locked file gives a
+ * new PDF with the same password.
+ */
+export async function takePages(
+  file: Blob,
+  pages: number[],
+  password?: string,
+): Promise<Blob> {
   const { PDFDocument } = await import('@cantoo/pdf-lib');
-  const source = await PDFDocument.load(await file.arrayBuffer());
+  const source = await loadPdf(file, password);
   const result = await PDFDocument.create();
   const copies = await result.copyPages(
     source,
@@ -33,6 +43,7 @@ export async function takePages(file: Blob, pages: number[]): Promise<Blob> {
   );
 
   copies.forEach((page) => result.addPage(page));
+  lockLikeSource(result, password);
 
   return new Blob([(await result.save()) as BlobPart], {
     type: 'application/pdf',

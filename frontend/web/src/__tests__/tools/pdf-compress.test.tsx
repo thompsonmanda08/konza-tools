@@ -111,7 +111,32 @@ describe('dropProfiles', () => {
   });
 });
 
+/** The same PDF, locked with a password. */
+async function lock(file: File, password = '1234') {
+  const document = await PDFDocument.load(await file.arrayBuffer());
+
+  document.encrypt({ userPassword: password, ownerPassword: password });
+
+  return new File([(await document.save()) as BlobPart], file.name, {
+    type: 'application/pdf',
+  });
+}
+
 describe('compressPdf', () => {
+  it('keeps the password of a locked PDF', async () => {
+    const file = await lock(await pdf({}));
+    const { blob } = await compressPdf(file, 'good', () => {}, '1234');
+
+    await expect(PDFDocument.load(await blob.arrayBuffer())).rejects.toThrow(
+      /encrypted/,
+    );
+    const again = await PDFDocument.load(await blob.arrayBuffer(), {
+      password: '1234',
+    });
+
+    expect(again.getPageCount()).toBe(1);
+  });
+
   it('makes pictures smaller and says how far it is', async () => {
     const onProgress = vi.fn();
     const file = await pdf({}, { ColorSpace: 'DeviceGray' });
@@ -272,6 +297,18 @@ describe('the screen', () => {
     await start(await pdf(), strength);
     expect(await screen.findByRole('alert')).toHaveTextContent(answer);
     expect(screen.queryByText(/is ready/)).toBeNull();
+  });
+
+  it('asks for the password of a locked PDF', async () => {
+    await start(await lock(await pdf({})));
+    const password = await screen.findByLabelText(/Password/);
+
+    await userEvent.type(password, 'nope{Enter}');
+    expect(await screen.findByRole('alert')).toHaveTextContent('does not open');
+    await userEvent.clear(password);
+    await userEvent.type(password, '1234{Enter}');
+    expect(await screen.findByText(/9\d% smaller/)).toBeInTheDocument();
+    expect(screen.queryByText('This PDF is locked')).toBeNull();
   });
 
   it('reports a file it cannot read', async () => {

@@ -6,12 +6,14 @@ import { useCallback, useState } from 'react';
 import { ChoicePicker } from '@/components/tools/choice-picker';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { FilePicker } from '@/components/tools/file-picker';
+import { PasswordForm } from '@/components/tools/password-form';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { formatFileSize } from '@/lib/files';
+import { PasswordNeeded } from '@/lib/pdf-load';
 
 import { compressPdf, type Strength } from './compress-pdf';
 
@@ -49,6 +51,9 @@ function Sample({ blob }: { blob: Blob }) {
 
 export function PDFCompress() {
   const [file, setFile] = useState<File | null>(null);
+  /** Set once a locked file asks for its password. */
+  const [password, setPassword] = useState<string | undefined>();
+  const [lock, setLock] = useState<'' | 'asked' | 'wrong'>('');
   const [strength, setStrength] = useState<Strength>('good');
   const [output, setOutput] = useState<
     (PdfOutput & { before: number; sample: Blob | null }) | null
@@ -61,14 +66,20 @@ export function PDFCompress() {
     setError('');
   };
 
-  const handleStart = async () => {
+  const start = async (typed = password) => {
     if (!file) return;
     reset();
     setWorking('opening');
     try {
-      const result = await compressPdf(file, strength, (done, total) =>
-        setWorking(`picture ${done} of ${total}`),
+      const result = await compressPdf(
+        file,
+        strength,
+        (done, total) => setWorking(`picture ${done} of ${total}`),
+        typed,
       );
+
+      setPassword(typed);
+      setLock('');
 
       if (result.blob.size > file.size * (1 - MIN_SAVING)) {
         setError(
@@ -83,10 +94,12 @@ export function PDFCompress() {
           name: file.name.replace(/(\.pdf)?$/i, '_small.pdf'),
         });
       }
-    } catch {
-      setError(
-        `Could not read ${file.name}. It may be damaged or locked with a password.`,
-      );
+    } catch (reason) {
+      if (reason instanceof PasswordNeeded) {
+        setLock(reason.isWrong ? 'wrong' : 'asked');
+      } else {
+        setError(`Could not read ${file.name}. It may be damaged.`);
+      }
     }
     setWorking('');
   };
@@ -108,6 +121,8 @@ export function PDFCompress() {
         onChoose={([chosen]) => {
           reset();
           setFile(chosen);
+          setPassword(undefined);
+          setLock('');
         }}
       />
       <Card className="space-y-4 rounded-2xl p-4">
@@ -133,11 +148,20 @@ export function PDFCompress() {
         <Button
           className="w-full"
           isDisabled={!file || working !== ''}
-          onClick={handleStart}
+          onClick={() => void start()}
         >
           {working ? <Working>{working}</Working> : 'Make smaller'}
         </Button>
       </Card>
+      {file && lock && (
+        <PasswordForm
+          isDisabled={working !== ''}
+          isWrong={lock === 'wrong'}
+          name={file.name}
+          note="The smaller PDF gets the same password."
+          onSubmit={(typed) => void start(typed)}
+        />
+      )}
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {output && (
         <PdfResult output={output}>
