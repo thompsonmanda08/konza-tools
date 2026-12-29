@@ -137,9 +137,9 @@ describe('the screen', () => {
 
   it('moves the photo and makes a photo and a sheet', async () => {
     render(<PassportPage />);
-    const button = screen.getByRole('button', { name: 'Make the photos' });
-
-    expect(button).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Make the photos' }),
+    ).toBeNull();
     const picture = await choose();
     const frame = screen.getByRole('application');
 
@@ -177,9 +177,12 @@ describe('the screen', () => {
       'me_sheet.pdf',
     ]);
 
-    // Any change makes the result out of date
-    await userEvent.click(screen.getByRole('radio', { name: 'A4' }));
+    // Back to the same photo, still in place
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Back to your photo' }),
+    );
     expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
+    expect(parseFloat(picture.style.left)).toBeCloseTo(-38);
   });
 
   it('takes another size, and warns about a small photo', async () => {
@@ -194,6 +197,9 @@ describe('the screen', () => {
     await userEvent.type(screen.getByLabelText('Height in mm'), '90');
     await make();
     expect(await screen.findByText(/1 photo on/)).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Back to your photo' }),
+    );
     await userEvent.click(screen.getByRole('radio', { name: '51 × 51' }));
     expect(screen.getByText(/US visa/)).toBeInTheDocument();
   });
