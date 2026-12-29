@@ -63,7 +63,8 @@ it.each(free)(
 it.each(paid)('%s asks for payment', async (id) => {
   open(id);
 
-  expect(await screen.findByText('Pay K5 to download')).toBeInTheDocument();
   expect(screen.getByText(/You see the price/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Download/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Download a.pdf' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+  expect(await screen.findByText('Pay K5 to download')).toBeInTheDocument();
 });

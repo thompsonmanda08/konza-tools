@@ -1,5 +1,6 @@
 'use client';
 
+import { Download } from 'lucide-react';
 import {
   type FormEvent,
   type PropsWithChildren,
@@ -13,7 +14,7 @@ import { ClaimPayment, FreeTool } from '@/components/payment/free-tool';
 import { PaymentApproved } from '@/components/payment/payment-approved';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { supportEmail } from '@/lib/contact';
 import {
@@ -76,6 +77,8 @@ function Gate({
     reference ? 'waiting' : 'form',
   );
   const [error, setError] = useState('');
+  // Open at once when a payment is already on its way
+  const [isOpen, setIsOpen] = useState(Boolean(reference));
   const isClaimed = useRef(false);
 
   useEffect(() => {
@@ -157,8 +160,8 @@ function Gate({
     );
   }
 
-  if (stage === 'form') {
-    return (
+  const body =
+    stage === 'form' ? (
       <PaymentForm
         error={error}
         onError={setError}
@@ -167,50 +170,62 @@ function Gate({
           setStage('waiting');
         }}
       />
-    );
-  }
-
-  return (
-    <Card className="space-y-4 rounded-2xl p-4">
-      <div role="status">
-        <p className="font-medium">
-          {stage === 'waiting'
-            ? 'Checking your payment...'
-            : 'We have not seen your payment yet.'}
-        </p>
-        <p className="mt-1 text-sm text-gray-600">
-          {stage === 'waiting'
-            ? 'Approve the prompt on your phone with your PIN, then come back to this page.'
-            : 'If you approved it, check again. Do not pay a second time.'}
-        </p>
-      </div>
-      {stage === 'slow' && (
-        <>
-          <Button className="w-full" onClick={() => setStage('waiting')}>
-            Check again
-          </Button>
-          <Button
-            className="w-full"
-            variant="outline"
-            onClick={() => {
-              forgetReference();
-              setError('');
-              setStage('form');
-            }}
-          >
-            I did not approve it. Start again
-          </Button>
-          <p className="text-sm text-gray-600">
-            Paid but stuck? Email{' '}
-            <a className="underline" href={`mailto:${supportEmail}`}>
-              {supportEmail}
-            </a>{' '}
-            with this reference:{' '}
-            <span className="break-all font-mono">{reference}</span>
+    ) : (
+      <div className="space-y-4">
+        <div role="status">
+          <p className="font-medium">
+            {stage === 'waiting'
+              ? 'Checking your payment...'
+              : 'We have not seen your payment yet.'}
           </p>
-        </>
+          <p className="mt-1 text-sm text-gray-600">
+            {stage === 'waiting'
+              ? 'Approve the prompt on your phone with your PIN, then come back to this page.'
+              : 'If you approved it, check again. Do not pay a second time.'}
+          </p>
+        </div>
+        {stage === 'slow' && (
+          <>
+            <Button className="w-full" onClick={() => setStage('waiting')}>
+              Check again
+            </Button>
+            <Button
+              className="w-full"
+              variant="outline"
+              onClick={() => {
+                forgetReference();
+                setError('');
+                setStage('form');
+              }}
+            >
+              I did not approve it. Start again
+            </Button>
+            <p className="text-sm text-gray-600">
+              Paid but stuck? Email{' '}
+              <a className="underline" href={`mailto:${supportEmail}`}>
+                {supportEmail}
+              </a>{' '}
+              with this reference:{' '}
+              <span className="break-all font-mono">{reference}</span>
+            </p>
+          </>
+        )}
+      </div>
+    );
+
+  // The payment is taken in a sheet, so the result stays in view behind it.
+  // Closing it keeps any payment that was started: checks go on.
+  return (
+    <>
+      <Button className="w-full" end={Download} onClick={() => setIsOpen(true)}>
+        Download
+      </Button>
+      {isOpen && (
+        <Dialog title="Get your result" onClose={() => setIsOpen(false)}>
+          {body}
+        </Dialog>
       )}
-    </Card>
+    </>
   );
 }
 
@@ -269,7 +284,7 @@ function PaymentForm({
 
   if (priceFailed) {
     return (
-      <Card className="space-y-4 rounded-2xl p-4">
+      <div className="space-y-4">
         <p role="alert">Payment is not available right now.</p>
         <Button
           className="w-full"
@@ -280,54 +295,48 @@ function PaymentForm({
         >
           Try again
         </Button>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <Card className="rounded-2xl p-4">
-      <form className="space-y-4" onSubmit={handlePay}>
-        <p className="font-medium">
-          {price ? `Pay K${price} to download` : 'Getting the price...'}
-        </p>
-        <p className="text-sm text-gray-600">
-          This pays for this result only. Download it within 24 hours.
-        </p>
-        <Input
-          required
-          autoComplete="tel"
-          className="text-base"
-          inputMode="tel"
-          isDisabled={isSending}
-          label="Mobile money number"
-          name="phone"
-          placeholder="0971234567"
-          type="tel"
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-        />
-        {error && <ErrorMessage>{error}</ErrorMessage>}
-        <Button
-          className="w-full"
-          isDisabled={!price || isSending}
-          type="submit"
-        >
-          {isSending ? 'Sending the prompt...' : 'Pay with mobile money'}
-        </Button>
-        <p className="text-sm text-gray-600">
-          You will get a prompt on your phone. We pass your number to Lipila,
-          the payment company, and do not store it. By paying you accept the{' '}
-          {/* New tab: leaving this page would lose the result */}
-          <a className="underline" href="/terms" target="_blank">
-            terms
-          </a>{' '}
-          and{' '}
-          <a className="underline" href="/privacy" target="_blank">
-            privacy policy
-          </a>
-          .
-        </p>
-      </form>
-    </Card>
+    <form className="space-y-4" onSubmit={handlePay}>
+      <p className="font-medium">
+        {price ? `Pay K${price} to download` : 'Getting the price...'}
+      </p>
+      <p className="text-sm text-gray-600">
+        This pays for this result only. Download it within 24 hours.
+      </p>
+      <Input
+        required
+        autoComplete="tel"
+        className="text-base"
+        inputMode="tel"
+        isDisabled={isSending}
+        label="Mobile money number"
+        name="phone"
+        placeholder="0971234567"
+        type="tel"
+        value={phone}
+        onChange={(event) => setPhone(event.target.value)}
+      />
+      {error && <ErrorMessage>{error}</ErrorMessage>}
+      <Button className="w-full" isDisabled={!price || isSending} type="submit">
+        {isSending ? 'Sending the prompt...' : 'Pay with mobile money'}
+      </Button>
+      <p className="text-sm text-gray-600">
+        You will get a prompt on your phone. We pass your number to Lipila, the
+        payment company, and do not store it. By paying you accept the{' '}
+        {/* New tab: leaving this page would lose the result */}
+        <a className="underline" href="/terms" target="_blank">
+          terms
+        </a>{' '}
+        and{' '}
+        <a className="underline" href="/privacy" target="_blank">
+          privacy policy
+        </a>
+        .
+      </p>
+    </form>
   );
 }

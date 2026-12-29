@@ -43,6 +43,12 @@ async function open() {
     </>,
   );
   await wait();
+  // The payment form is in a sheet that the Download button opens
+  if (!screen.queryByRole('dialog')) {
+    const trigger = screen.queryByRole('button', { name: 'Download' });
+
+    if (trigger) await click('Download');
+  }
 }
 
 async function pay() {

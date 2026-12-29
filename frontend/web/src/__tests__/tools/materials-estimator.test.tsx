@@ -155,6 +155,7 @@ describe('the screen', () => {
     type(/Height/, '2.4');
     await make();
     expect(await screen.findByText('Block wall, 24 m²')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
     expect(
       await screen.findByLabelText(/Mobile money number/),
     ).toBeInTheDocument();

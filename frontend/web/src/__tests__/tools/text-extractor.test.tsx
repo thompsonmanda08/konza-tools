@@ -176,6 +176,7 @@ describe('the screen', () => {
     );
     recognize.mockResolvedValue(found(`${'word '.repeat(30)}secret`));
     await read('a.png');
+    fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
     expect(
       await screen.findByLabelText(/Mobile money number/),
     ).toBeInTheDocument();
