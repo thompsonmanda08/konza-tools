@@ -1,17 +1,18 @@
 'use client';
 
-import { FileText } from 'lucide-react';
+import { ArrowRight, FileText } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
 import { ChoicePicker } from '@/components/tools/choice-picker';
 import { ErrorMessage } from '@/components/tools/error-message';
+import { FileGrid, ToolWorkspace } from '@/components/tools/file-grid';
 import { FilePicker } from '@/components/tools/file-picker';
 import { PasswordForm } from '@/components/tools/password-form';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
+import { PdfThumb } from '@/components/tools/pdf-thumb';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { formatFileSize } from '@/lib/files';
 import { PasswordNeeded } from '@/lib/pdf-load';
 
@@ -104,74 +105,124 @@ export function PDFCompress() {
     setWorking('');
   };
 
-  return (
-    <ToolPage id="pdf-compress">
-      <FilePicker
-        accept={{ 'application/pdf': ['.pdf'] }}
-        disabled={working !== ''}
-        icon={FileText}
-        label="Choose a PDF"
-        multiple={false}
-        chosen={file?.name}
-        text={
-          file
-            ? `${formatFileSize(file.size)}. Tap to change`
-            : 'Tap to choose a PDF'
-        }
-        onChoose={([chosen]) => {
-          reset();
-          setFile(chosen);
-          setPassword(undefined);
-          setLock('');
-        }}
-      />
-      <Card className="space-y-4 rounded-2xl p-4">
-        <fieldset disabled={working !== ''}>
-          <ChoicePicker
-            legend="Pictures in the PDF"
-            name="strength"
-            options={[
-              { value: 'good', label: 'Good quality' },
-              { value: 'small', label: 'Smallest' },
-            ]}
-            value={strength}
-            onChange={(value) => {
-              reset();
-              setStrength(value);
-            }}
-          />
-        </fieldset>
-        <p className="text-sm text-gray-600">
-          Best for scans and PDFs with photos. Text stays sharp, unless it is
-          part of a photo.
-        </p>
-        <Button
-          className="w-full"
-          isDisabled={!file || working !== ''}
-          onClick={() => void start()}
-        >
-          {working ? <Working>{working}</Working> : 'Make smaller'}
-        </Button>
-      </Card>
-      {file && lock && (
-        <PasswordForm
-          isDisabled={working !== ''}
-          isWrong={lock === 'wrong'}
-          name={file.name}
-          note="The smaller PDF gets the same password."
-          onSubmit={(typed) => void start(typed)}
-        />
-      )}
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      {output && (
-        <PdfResult output={output}>
+  const choose = (chosen: File | null) => {
+    reset();
+    setFile(chosen);
+    setPassword(undefined);
+    setLock('');
+  };
+
+  if (output) {
+    return (
+      <ToolPage id="pdf-compress">
+        <PdfResult output={output} onBack={() => setOutput(null)}>
           <p className="font-semibold text-accent">
             {Math.round((1 - output.blob.size / output.before) * 100)}% smaller.
             It was {formatFileSize(output.before)}.
           </p>
           {output.sample && <Sample blob={output.sample} />}
         </PdfResult>
-      )}
+      </ToolPage>
+    );
+  }
+
+  if (file && lock) {
+    return (
+      <ToolPage id="pdf-compress">
+        <PasswordForm
+          isDisabled={working !== ''}
+          isWrong={lock === 'wrong'}
+          name={file.name}
+          note="The smaller PDF gets the same password."
+          skip="Choose another PDF"
+          onSkip={() => choose(null)}
+          onSubmit={(typed) => void start(typed)}
+        />
+        {working && (
+          <p className="flex justify-center" role="status">
+            <Working>{working}</Working>
+          </p>
+        )}
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+      </ToolPage>
+    );
+  }
+
+  const picker = (
+    <FilePicker
+      accept={{ 'application/pdf': ['.pdf'] }}
+      disabled={working !== ''}
+      icon={FileText}
+      isSmall={Boolean(file)}
+      label="Choose a PDF"
+      multiple={false}
+      text={file ? 'Choose another PDF' : 'Tap to choose a PDF'}
+      onChoose={([chosen]) => choose(chosen)}
+    />
+  );
+
+  if (!file) {
+    return <ToolPage id="pdf-compress">{picker}</ToolPage>;
+  }
+
+  return (
+    <ToolPage isWide id="pdf-compress">
+      <ToolWorkspace
+        panel={
+          <>
+            <fieldset disabled={working !== ''}>
+              <ChoicePicker
+                legend="Pictures in the PDF"
+                name="strength"
+                options={[
+                  { value: 'good', label: 'Good quality' },
+                  { value: 'small', label: 'Smallest' },
+                ]}
+                value={strength}
+                onChange={(value) => {
+                  reset();
+                  setStrength(value);
+                }}
+              />
+            </fieldset>
+            <p className="text-sm text-gray-600">
+              Best for scans and PDFs with photos. Text stays sharp, unless it
+              is part of a photo.
+            </p>
+            {error && <ErrorMessage>{error}</ErrorMessage>}
+            <Button
+              className="w-full"
+              end={ArrowRight}
+              isDisabled={working !== ''}
+              onClick={() => void start()}
+            >
+              {working ? <Working>{working}</Working> : 'Make smaller'}
+            </Button>
+          </>
+        }
+      >
+        {picker}
+        <FileGrid
+          files={[
+            {
+              key: 0,
+              file,
+              details: formatFileSize(file.size),
+              preview: (
+                <PdfThumb
+                  key={password ?? ''}
+                  file={file}
+                  password={password}
+                  onRead={(result) =>
+                    result === 'locked' && !password && setLock('asked')
+                  }
+                />
+              ),
+            },
+          ]}
+          label="Chosen file"
+        />
+      </ToolWorkspace>
     </ToolPage>
   );
 }

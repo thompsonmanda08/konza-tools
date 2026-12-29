@@ -268,7 +268,7 @@ describe('the screen', () => {
   const start = async (file: File, strength = 'Good quality') => {
     render(<PDFCompress />);
     await userEvent.upload(screen.getByLabelText('Choose a PDF'), file);
-    await screen.findByText(/Tap to change/);
+    await screen.findByText('Choose another PDF');
     await userEvent.click(screen.getByRole('radio', { name: strength }));
     await userEvent.click(screen.getByRole('button', { name: 'Make smaller' }));
   };
@@ -284,7 +284,10 @@ describe('the screen', () => {
       screen.getByRole('button', { name: 'Download scan_small.pdf' }),
     ).toBeInTheDocument();
 
-    // Another choice makes the result wrong
+    // Back, and another choice makes the result wrong
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Back to your files' }),
+    );
     await userEvent.click(screen.getByRole('radio', { name: 'Smallest' }));
     expect(screen.queryByText(/is ready/)).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:sample');

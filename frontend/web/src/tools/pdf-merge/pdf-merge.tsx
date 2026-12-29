@@ -1,26 +1,17 @@
 'use client';
 
-import {
-  ArrowDownAZ,
-  ArrowLeft,
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  X,
-} from 'lucide-react';
-import { type DragEvent, useRef, useState } from 'react';
+import { ArrowDownAZ, ArrowRight, FileText } from 'lucide-react';
+import { useRef, useState } from 'react';
 
 import { ErrorMessage } from '@/components/tools/error-message';
+import { FileGrid, ToolWorkspace } from '@/components/tools/file-grid';
 import { FilePicker } from '@/components/tools/file-picker';
 import { PasswordForm } from '@/components/tools/password-form';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
-import { PdfThumb, type ThumbResult } from '@/components/tools/pdf-thumb';
-import { ShortName } from '@/components/tools/short-name';
+import { PdfThumb } from '@/components/tools/pdf-thumb';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { formatFileSize } from '@/lib/files';
 import { loadPdf, PasswordNeeded } from '@/lib/pdf-load';
 
@@ -54,7 +45,6 @@ export function PDFMerge() {
   const [error, setError] = useState('');
   const [isWorking, setIsWorking] = useState(false);
   const nextKey = useRef(0);
-  const dragged = useRef<number | null>(null);
 
   const change = (next: Item[]) => {
     setItems(next);
@@ -146,15 +136,7 @@ export function PDFMerge() {
   if (output) {
     return (
       <ToolPage id="pdf-merge">
-        <PdfResult output={output} />
-        <Button
-          className="w-full"
-          variant="outline"
-          onClick={() => setOutput(null)}
-        >
-          <ArrowLeft aria-hidden className="size-5" />
-          Back to your files
-        </Button>
+        <PdfResult output={output} onBack={() => setOutput(null)} />
       </ToolPage>
     );
   }
@@ -181,14 +163,6 @@ export function PDFMerge() {
     );
   }
 
-  const handleDrop = (event: DragEvent, to: number) => {
-    event.preventDefault();
-    if (dragged.current !== null && dragged.current !== to) {
-      change(move(items, dragged.current, to));
-    }
-    dragged.current = null;
-  };
-
   return (
     <ToolPage isWide={items.length > 0} id="pdf-merge">
       {items.length === 0 ? (
@@ -200,174 +174,97 @@ export function PDFMerge() {
           onChoose={add}
         />
       ) : (
-        <div className="lg:grid lg:grid-cols-[1fr_20rem] lg:items-start lg:gap-8">
-          <div className="space-y-4">
-            <FilePicker
-              isSmall
-              accept={{ 'application/pdf': ['.pdf'] }}
-              disabled={isWorking}
-              icon={FileText}
-              label="Choose PDFs"
-              text="Add more PDFs"
-              onChoose={add}
-            />
-            <ol
-              aria-label="Chosen files, in the order they join"
-              className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"
-            >
-              {items.map((item, index) => (
-                <li
-                  key={item.key}
-                  draggable={!isWorking}
-                  className="animate-rise"
-                  onDragOver={(event) => event.preventDefault()}
-                  onDragStart={() => (dragged.current = index)}
-                  onDrop={(event) => handleDrop(event, index)}
-                >
-                  <FileCard
-                    count={items.length}
-                    disabled={isWorking}
-                    index={index}
-                    item={item}
-                    onMove={(to) => change(move(items, index, to))}
-                    onRead={(result: ThumbResult) =>
-                      update(
-                        item.key,
-                        typeof result === 'object'
-                          ? { pages: result.pages }
-                          : { isLocked: result === 'locked' },
-                      )
-                    }
-                    onRemove={() =>
-                      change(items.filter((one) => one.key !== item.key))
-                    }
-                  />
-                </li>
-              ))}
-            </ol>
-          </div>
-          {/* Phone: stays at the bottom of the screen. Large: a side panel */}
-          <aside className="sticky bottom-0 z-10 -mx-4 mt-4 space-y-3 bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:top-20 lg:bottom-auto lg:mx-0 lg:mt-0 lg:rounded-2xl lg:border lg:border-gray-200 lg:p-5">
-            <p className="text-sm text-gray-600" role="status">
-              {items.length} {items.length === 1 ? 'file' : 'files'}
-              {pages > 0 && `, ${pages} pages in all`}
-              {lockedCount > 0 && `. ${lockedCount} locked`}
-            </p>
-            <p className="hidden text-sm text-gray-600 lg:block">
-              They join in this order. Drag a file, or use its arrows, to move
-              it.
-            </p>
-            <Button
-              className="w-full"
-              isDisabled={isWorking}
-              variant="outline"
-              onClick={() =>
-                change(
-                  [...items].sort((a, b) =>
-                    a.file.name.localeCompare(b.file.name, undefined, {
-                      numeric: true,
-                    }),
-                  ),
-                )
-              }
-            >
-              <ArrowDownAZ aria-hidden className="size-5" />
-              Sort by name
-            </Button>
-            {error && <ErrorMessage>{error}</ErrorMessage>}
-            <Button
-              className="w-full"
-              end={ArrowRight}
-              isDisabled={items.length < 2 || isWorking}
-              onClick={() => void merge()}
-            >
-              {isWorking ? (
-                <Working />
-              ) : items.length < 2 ? (
-                'Add one more PDF'
-              ) : (
-                'Join into one PDF'
-              )}
-            </Button>
-          </aside>
-        </div>
+        <ToolWorkspace
+          panel={
+            <>
+              <p className="text-sm text-gray-600" role="status">
+                {items.length} {items.length === 1 ? 'file' : 'files'}
+                {pages > 0 && `, ${pages} pages in all`}
+                {lockedCount > 0 && `. ${lockedCount} locked`}
+              </p>
+              <p className="hidden text-sm text-gray-600 lg:block">
+                They join in this order. Drag a file, or use its arrows, to move
+                it.
+              </p>
+              <Button
+                className="w-full"
+                isDisabled={isWorking}
+                variant="outline"
+                onClick={() =>
+                  change(
+                    [...items].sort((a, b) =>
+                      a.file.name.localeCompare(b.file.name, undefined, {
+                        numeric: true,
+                      }),
+                    ),
+                  )
+                }
+              >
+                <ArrowDownAZ aria-hidden className="size-5" />
+                Sort by name
+              </Button>
+              {error && <ErrorMessage>{error}</ErrorMessage>}
+              <Button
+                className="w-full"
+                end={ArrowRight}
+                isDisabled={items.length < 2 || isWorking}
+                onClick={() => void merge()}
+              >
+                {isWorking ? (
+                  <Working />
+                ) : items.length < 2 ? (
+                  'Add one more PDF'
+                ) : (
+                  'Join into one PDF'
+                )}
+              </Button>
+            </>
+          }
+        >
+          <FilePicker
+            isSmall
+            accept={{ 'application/pdf': ['.pdf'] }}
+            disabled={isWorking}
+            icon={FileText}
+            label="Choose PDFs"
+            text="Add more PDFs"
+            onChoose={add}
+          />
+          <FileGrid
+            disabled={isWorking}
+            files={items.map((item) => ({
+              key: item.key,
+              file: item.file,
+              details: [
+                item.pages &&
+                  `${item.pages} ${item.pages === 1 ? 'page' : 'pages'}`,
+                item.isLocked && !item.password ? 'Locked' : '',
+                formatFileSize(item.file.size),
+              ]
+                .filter(Boolean)
+                .join(', '),
+              preview: (
+                <PdfThumb
+                  key={item.password ?? ''}
+                  file={item.file}
+                  password={item.password}
+                  onRead={(result) =>
+                    update(
+                      item.key,
+                      typeof result === 'object'
+                        ? { pages: result.pages }
+                        : { isLocked: result === 'locked' },
+                    )
+                  }
+                />
+              ),
+            }))}
+            label="Chosen files, in the order they join"
+            onMove={(from, to) => change(move(items, from, to))}
+            onRemove={(key) => change(items.filter((one) => one.key !== key))}
+          />
+        </ToolWorkspace>
       )}
     </ToolPage>
-  );
-}
-
-function FileCard({
-  item,
-  index,
-  count,
-  disabled,
-  onMove,
-  onRemove,
-  onRead,
-}: {
-  item: Item;
-  index: number;
-  count: number;
-  disabled: boolean;
-  onMove: (to: number) => void;
-  onRemove: () => void;
-  onRead: (result: ThumbResult) => void;
-}) {
-  const { file } = item;
-  const details = [
-    item.pages && `${item.pages} ${item.pages === 1 ? 'page' : 'pages'}`,
-    item.isLocked && !item.password ? 'Locked' : '',
-    formatFileSize(file.size),
-  ].filter(Boolean);
-
-  return (
-    <Card className="flex h-full flex-col gap-2 rounded-2xl bg-field-cyan/40 p-2">
-      <div className="relative">
-        <PdfThumb
-          key={item.password ?? ''}
-          file={file}
-          password={item.password}
-          onRead={onRead}
-        />
-        <span className="absolute top-1.5 left-1.5 grid size-7 place-items-center rounded-full bg-gray-900 text-sm font-semibold text-white">
-          {index + 1}
-        </span>
-      </div>
-      <div className="min-w-0 px-1">
-        <p className="font-medium">
-          <ShortName>{file.name}</ShortName>
-        </p>
-        <p className="text-sm text-gray-600">{details.join(', ')}</p>
-      </div>
-      <div className="mt-auto flex justify-between">
-        <Button
-          aria-label={`Move ${file.name} earlier`}
-          className="size-11 min-w-0 p-0"
-          isDisabled={disabled || index === 0}
-          variant="ghost"
-          onClick={() => onMove(index - 1)}
-        >
-          <ChevronLeft aria-hidden className="size-5" />
-        </Button>
-        <Button
-          aria-label={`Move ${file.name} later`}
-          className="size-11 min-w-0 p-0"
-          isDisabled={disabled || index === count - 1}
-          variant="ghost"
-          onClick={() => onMove(index + 1)}
-        >
-          <ChevronRight aria-hidden className="size-5" />
-        </Button>
-        <Button
-          aria-label={`Remove ${file.name}`}
-          className="size-11 min-w-0 p-0"
-          isDisabled={disabled}
-          variant="ghost"
-          onClick={onRemove}
-        >
-          <X aria-hidden className="size-5" />
-        </Button>
-      </div>
-    </Card>
   );
 }

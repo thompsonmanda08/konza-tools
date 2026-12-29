@@ -158,7 +158,7 @@ describe('PDF Split', () => {
     vi.mocked(countPages).mockResolvedValue(9);
     vi.mocked(takePages).mockResolvedValue(blob);
     await choose();
-    expect(await screen.findByText(/Pages: 9/)).toBeInTheDocument();
+    expect(await screen.findByText(/9 pages/)).toBeInTheDocument();
 
     const pages = screen.getByLabelText(/Pages to keep/);
 
@@ -170,6 +170,10 @@ describe('PDF Split', () => {
     expect(takePages).toHaveBeenCalledWith(expect.any(File), [4], undefined);
     await click('Download a_pages.pdf');
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'a_pages.pdf');
+
+    // Back to the same PDF, to take out other pages
+    await click('Back to your files');
+    expect(screen.getByLabelText(/Pages to keep/)).toHaveValue('4');
   });
 
   it('opens a locked PDF with its password', async () => {
@@ -182,11 +186,19 @@ describe('PDF Split', () => {
       await screen.findByLabelText(/Password/),
       '1234{Enter}',
     );
-    expect(await screen.findByText(/Pages: 3/)).toBeInTheDocument();
+    expect(await screen.findByText(/3 pages/)).toBeInTheDocument();
     expect(countPages).toHaveBeenLastCalledWith(expect.any(File), '1234');
     expect(screen.queryByText('This PDF is locked')).toBeNull();
     await userEvent.type(screen.getByLabelText(/Pages to keep/), '2{Enter}');
     expect(takePages).toHaveBeenLastCalledWith(expect.any(File), [2], '1234');
+  });
+
+  it('can leave a locked PDF for another one', async () => {
+    vi.mocked(countPages).mockRejectedValueOnce(new PasswordNeeded());
+    await choose();
+    await click('Choose another PDF');
+    expect(screen.getByLabelText('Choose a PDF')).toBeInTheDocument();
+    expect(screen.queryByText('This PDF is locked')).toBeNull();
   });
 
   it('reports a file it cannot read or split', async () => {
@@ -206,15 +218,38 @@ describe('PDF Split', () => {
 });
 
 describe('Images to PDF', () => {
+  beforeEach(() => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  });
+
   async function make() {
     render(<PDFConvertPage />);
     await userEvent.upload(screen.getByLabelText('Choose images'), [
       image('a.png'),
       image('b.png'),
     ]);
-    await screen.findByRole('list', { name: 'Chosen files' });
+    await screen.findByRole('list', { name: 'Chosen images, in page order' });
     await click('Make a PDF');
   }
+
+  it('orders and removes images', async () => {
+    vi.mocked(imagesToPdf).mockResolvedValue({ blob, pages: 1, failed: [] });
+    render(<PDFConvertPage />);
+    await userEvent.upload(screen.getByLabelText('Choose images'), [
+      image('a.png'),
+      image('b.png'),
+      image('c.png'),
+    ]);
+    await click('Move c.png earlier');
+    await click('Remove a.png');
+    await click('Make a PDF');
+    expect(
+      vi.mocked(imagesToPdf).mock.lastCall![0].map((file) => file.name),
+    ).toEqual(['c.png', 'b.png']);
+    await click('Back to your files');
+    expect(screen.getByText(/2 images/)).toBeInTheDocument();
+  });
 
   it('makes a PDF and lists the images it left out', async () => {
     vi.mocked(imagesToPdf).mockResolvedValue({

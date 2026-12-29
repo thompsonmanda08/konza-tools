@@ -1,17 +1,19 @@
 'use client';
 
-import { FileText } from 'lucide-react';
+import { ArrowRight, FileText } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
 import { ErrorMessage } from '@/components/tools/error-message';
+import { FileGrid, ToolWorkspace } from '@/components/tools/file-grid';
 import { FilePicker } from '@/components/tools/file-picker';
 import { PasswordForm } from '@/components/tools/password-form';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
+import { PdfThumb } from '@/components/tools/pdf-thumb';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { formatFileSize } from '@/lib/files';
 import { PasswordNeeded } from '@/lib/pdf-load';
 
 import { countPages, parsePages, takePages } from './split-pdf';
@@ -77,37 +79,65 @@ export function PDFSplit() {
     setIsWorking(false);
   };
 
-  return (
-    <ToolPage id="pdf-split">
-      <FilePicker
-        accept={{ 'application/pdf': ['.pdf'] }}
-        disabled={isWorking}
-        icon={FileText}
-        label="Choose a PDF"
-        multiple={false}
-        chosen={(source?.file ?? locked?.file)?.name}
-        text={
-          source
-            ? `Pages: ${source.pages}. Tap to change`
-            : 'Tap to choose a PDF'
-        }
-        onChoose={([file]) => {
-          setWanted('');
-          void open(file);
-        }}
-      />
-      {locked && (
+  const picker = (isSmall: boolean) => (
+    <FilePicker
+      accept={{ 'application/pdf': ['.pdf'] }}
+      disabled={isWorking}
+      icon={FileText}
+      isSmall={isSmall}
+      label="Choose a PDF"
+      multiple={false}
+      text={isSmall ? 'Choose another PDF' : 'Tap to choose a PDF'}
+      onChoose={([file]) => {
+        setWanted('');
+        void open(file);
+      }}
+    />
+  );
+
+  if (output) {
+    return (
+      <ToolPage id="pdf-split">
+        <PdfResult output={output} onBack={() => setOutput(null)} />
+      </ToolPage>
+    );
+  }
+
+  if (locked) {
+    return (
+      <ToolPage id="pdf-split">
         <PasswordForm
           isDisabled={isWorking}
           isWrong={locked.isWrong}
           name={locked.file.name}
           note="The new PDF gets the same password."
+          skip="Choose another PDF"
+          onSkip={() => setLocked(null)}
           onSubmit={(password) => void open(locked.file, password)}
         />
-      )}
-      {source && (
-        <Card className="rounded-2xl p-4">
-          <form className="space-y-4" onSubmit={handleSplit}>
+      </ToolPage>
+    );
+  }
+
+  if (!source) {
+    return (
+      <ToolPage id="pdf-split">
+        {picker(false)}
+        {isWorking && (
+          <p className="flex justify-center" role="status">
+            <Working>opening</Working>
+          </p>
+        )}
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+      </ToolPage>
+    );
+  }
+
+  return (
+    <ToolPage isWide id="pdf-split">
+      <ToolWorkspace
+        panel={
+          <form className="space-y-3" onSubmit={handleSplit}>
             <Input
               required
               autoComplete="off"
@@ -119,14 +149,37 @@ export function PDFSplit() {
               value={wanted}
               onChange={(event) => setWanted(event.target.value)}
             />
-            <Button className="w-full" isDisabled={isWorking} type="submit">
+            {error && <ErrorMessage>{error}</ErrorMessage>}
+            <Button
+              className="w-full"
+              end={ArrowRight}
+              isDisabled={isWorking}
+              type="submit"
+            >
               {isWorking ? <Working /> : 'Take out these pages'}
             </Button>
           </form>
-        </Card>
-      )}
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      {output && <PdfResult output={output} />}
+        }
+      >
+        {picker(true)}
+        <FileGrid
+          files={[
+            {
+              key: 0,
+              file: source.file,
+              details: `${source.pages} ${source.pages === 1 ? 'page' : 'pages'}, ${formatFileSize(source.file.size)}`,
+              preview: (
+                <PdfThumb
+                  file={source.file}
+                  password={source.password}
+                  onRead={() => {}}
+                />
+              ),
+            },
+          ]}
+          label="Chosen file"
+        />
+      </ToolWorkspace>
     </ToolPage>
   );
 }
