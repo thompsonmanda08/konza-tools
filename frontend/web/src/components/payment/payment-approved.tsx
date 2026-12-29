@@ -38,7 +38,7 @@ export function PaymentApproved({
             <div className="grid size-22 place-items-center rounded-full bg-field-cyan">
               <span
                 className="fix grid size-16 place-items-center rounded-full bg-cyan"
-                style={{ '--from': 'scale(0)' } as CSSProperties}
+                style={{ '--from': 'scale(0.95)' } as CSSProperties}
               >
                 <Check aria-hidden className="size-9" strokeWidth={3} />
               </span>

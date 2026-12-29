@@ -25,7 +25,7 @@ export default function HomePage() {
         {categories.map(({ id, name }) => (
           <div key={id} className="scroll-mt-20 pt-8" id={id}>
             <h3 className="mb-2 text-xl font-medium">{name}</h3>
-            <ul className="grid gap-x-8 gap-y-1 md:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-x-8 gap-y-1 md:grid-cols-2 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4">
               {tools
                 .filter(
                   (tool) => tool.category === id && tool.status === 'ready',
@@ -40,7 +40,7 @@ export default function HomePage() {
         ))}
       </section>
 
-      <section className="mt-14 grid gap-8 rounded-4xl bg-gray-900 px-6 py-9 text-white lg:mt-20 lg:grid-cols-3 lg:gap-x-10 lg:gap-y-14 lg:p-14">
+      <section className="mt-14 grid gap-8 rounded-4xl bg-gray-900 px-6 py-9 text-white lg:mt-20 lg:grid-cols-2 lg:gap-x-10 lg:gap-y-14 lg:p-14">
         <h2 className="text-3xl leading-tight font-medium lg:col-span-full lg:text-4xl">
           Your files stay on your device.
         </h2>
@@ -54,21 +54,20 @@ export default function HomePage() {
           <h3 className="text-lg font-medium">No account</h3>
           <p className="mt-1 text-gray-300">Open a tool, use it, leave.</p>
         </div>
-        {soon.length > 0 && (
-          <div>
-            <h3 className="text-lg font-medium">Coming soon</h3>
-            <ul className="mt-1 space-y-2 text-gray-300">
-              {soon.map((tool) => (
-                <li key={tool.id}>
-                  <span className="font-semibold text-white">{tool.name}</span>
-                  <br />
-                  {tool.description}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </section>
+
+      {soon.length > 0 && (
+        <p className="mt-6 text-gray-600">
+          Coming soon:{' '}
+          {soon.map((tool, index) => (
+            <span key={tool.id}>
+              {index > 0 && ', '}
+              <span className="font-medium text-gray-900">{tool.name}</span>
+            </span>
+          ))}
+          .
+        </p>
+      )}
     </div>
   );
 }
