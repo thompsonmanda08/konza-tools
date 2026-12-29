@@ -112,7 +112,7 @@ it('convertImage keeps the size, up to what phones can handle', async () => {
 
 async function choose(...files: File[]) {
   await userEvent.upload(screen.getByLabelText('Choose photos'), files);
-  await screen.findByText(/chosen/);
+  await screen.findByText('Add more photos');
 }
 const click = (name: string) =>
   userEvent.click(screen.getByRole('button', { name }));
@@ -142,9 +142,14 @@ it('Image Convert saves in the chosen format', async () => {
     await screen.findByText('b.jpg', { selector: 'p' }),
   ).toBeInTheDocument();
 
+  await click('Back to your photos');
   await userEvent.click(screen.getByRole('radio', { name: 'WebP' }));
   expect(screen.getByText(/Small files for websites/)).toBeInTheDocument();
   await click('Convert');
-  await click('Download a.webp');
-  expect(downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), 'a.webp');
+  // Two photos: one button saves both
+  await click('Download all 2');
+  await vi.waitFor(() =>
+    expect(downloadBlob).toHaveBeenLastCalledWith(expect.any(Blob), 'b.webp'),
+  );
+  expect(downloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'a.webp');
 });

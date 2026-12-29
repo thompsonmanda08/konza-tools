@@ -2,7 +2,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { PaymentGate } from '@/components/payment/payment-gate';
 import { UnusedPayment } from '@/components/payment/unused-payment';
-import { DownloadButton } from '@/components/tools/download-button';
+import {
+  DownloadAllButton,
+  DownloadButton,
+} from '@/components/tools/download-button';
 import { downloadBlob } from '@/lib/files';
 import {
   claimPayment,
@@ -325,4 +328,28 @@ describe('the notice about an earlier payment', () => {
     await wait();
     expect(screen.getByRole('status')).toHaveTextContent('could not confirm');
   });
+});
+
+it('saves several results for one payment', async () => {
+  saveReference('konza-old');
+  vi.mocked(getPayment).mockResolvedValue({ status: 'paid' });
+  render(
+    <PaymentGate>
+      <DownloadAllButton
+        files={[
+          { blob: new Blob(), name: 'a.jpg' },
+          { blob: new Blob(), name: 'b.jpg' },
+        ]}
+      />
+    </PaymentGate>,
+  );
+  await wait();
+  await click('Continue');
+  await click('Download all 2');
+  await wait(400);
+  expect(claimPayment).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(downloadBlob).mock.calls.map(([, name]) => name)).toEqual([
+    'a.jpg',
+    'b.jpg',
+  ]);
 });

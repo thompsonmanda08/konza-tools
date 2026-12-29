@@ -46,3 +46,43 @@ export function DownloadButton({
     </Button>
   );
 }
+
+// Browsers drop downloads that start in the same moment
+const DOWNLOAD_GAP_MS = 400;
+
+/** Saves several results one after another, for one payment. */
+export function DownloadAllButton({
+  files,
+}: {
+  files: { blob: Blob; name: string }[];
+}) {
+  const claim = useContext(ClaimPayment);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const handleClick = async () => {
+    setIsSaving(true);
+    if (claim && !(await claim())) {
+      setIsSaving(false);
+
+      return;
+    }
+    for (const [index, { blob, name }] of files.entries()) {
+      if (index > 0) {
+        await new Promise((done) => setTimeout(done, DOWNLOAD_GAP_MS));
+      }
+      downloadBlob(blob, name);
+    }
+    setIsSaving(false);
+  };
+
+  return (
+    <Button
+      className="w-full"
+      end={Download}
+      isDisabled={isSaving}
+      onClick={handleClick}
+    >
+      Download all {files.length}
+    </Button>
+  );
+}

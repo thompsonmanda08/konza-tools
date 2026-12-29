@@ -19,7 +19,7 @@ const photo = (name: string, size = 2048) =>
 
 async function choose(...files: File[]) {
   await userEvent.upload(screen.getByLabelText('Choose photos'), files);
-  await screen.findByText(/chosen/);
+  await screen.findByText('Add more photos');
 }
 
 const makeSmaller = () =>
@@ -34,9 +34,9 @@ beforeEach(() => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 });
 
-it('cannot start before a photo is chosen', () => {
+it('shows only the file picker before a photo is chosen', () => {
   render(<ImageCompress />);
-  expect(screen.getByRole('button', { name: 'Make smaller' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Make smaller' })).toBeNull();
 });
 
 it('compresses a photo and downloads it', async () => {
@@ -95,7 +95,7 @@ it('frees the images when the user leaves', async () => {
   );
 });
 
-it('names a file it cannot use and keeps the finished photos', async () => {
+it('names a file it cannot use and keeps the chosen photos', async () => {
   render(<ImageCompress />);
   await choose(photo('a.png'));
   await makeSmaller();
@@ -103,6 +103,9 @@ it('names a file it cannot use and keeps the finished photos', async () => {
     await screen.findByRole('heading', { name: 'Your photo is ready' }),
   ).toHaveFocus();
 
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Back to your photos' }),
+  );
   const notes = new File(['x'], 'notes.txt', { type: 'text/plain' });
 
   fireEvent.drop(screen.getByLabelText('Choose photos'), {
@@ -113,9 +116,9 @@ it('names a file it cannot use and keeps the finished photos', async () => {
     },
   });
   expect(await screen.findByRole('alert')).toHaveTextContent('notes.txt');
-  expect(
-    screen.getByText('a_compressed.jpg', { selector: 'p' }),
-  ).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Chosen photos' })).toHaveTextContent(
+    'a.png',
+  );
 });
 
 it('shows the new size in pixels', async () => {

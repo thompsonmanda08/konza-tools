@@ -152,7 +152,7 @@ describe('the tool', () => {
     const view = render(<BackgroundRemoval />);
 
     await userEvent.upload(screen.getByLabelText('Choose photos'), photo);
-    await screen.findByText(/chosen/);
+    await screen.findByText('Add more photos');
     await userEvent.click(screen.getByRole('radio', { name: 'White' }));
     await userEvent.click(
       screen.getByRole('button', { name: 'Remove background' }),

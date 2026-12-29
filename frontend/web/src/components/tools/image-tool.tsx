@@ -1,18 +1,27 @@
 'use client';
 
-import { ImageIcon } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ImageIcon } from 'lucide-react';
 import { type PropsWithChildren, useEffect, useRef, useState } from 'react';
 
 import { PaymentGate } from '@/components/payment/payment-gate';
-import { DownloadButton } from '@/components/tools/download-button';
+import {
+  DownloadAllButton,
+  DownloadButton,
+} from '@/components/tools/download-button';
 import { ErrorMessage } from '@/components/tools/error-message';
+import {
+  FileGrid,
+  ImageThumb,
+  ToolWorkspace,
+} from '@/components/tools/file-grid';
 import { FilePicker } from '@/components/tools/file-picker';
+import { NextTools } from '@/components/tools/next-tools';
 import { type Result, ResultCard } from '@/components/tools/result-card';
 import { ResultHeading } from '@/components/tools/result-heading';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { formatFileSize } from '@/lib/files';
 
 type Output = { name: string; blob: Blob };
 
@@ -40,17 +49,20 @@ export function ImageTool({
   advice?: string;
   process: (file: File) => Promise<Output>;
 }>) {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<{ key: number; file: File }[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
   const [isWorking, setIsWorking] = useState(false);
+  const [isDone, setIsDone] = useState(false);
   const urls = useRef<string[]>([]);
+  const nextKey = useRef(0);
 
   const clearResults = () => {
     urls.current.forEach((url) => URL.revokeObjectURL(url));
     urls.current = [];
     setResults([]);
     setFailed([]);
+    setIsDone(false);
   };
 
   // Free the images when the user leaves the page
@@ -59,12 +71,17 @@ export function ImageTool({
     [],
   );
 
+  const changeFiles = (next: typeof files) => {
+    clearResults();
+    setFiles(next);
+  };
+
   const handleStart = async () => {
     clearResults();
     setIsWorking(true);
 
     // One at a time, because phones run out of memory on several large photos
-    for (const file of files) {
+    for (const { file } of files) {
       try {
         const output = await process(file);
         const url = URL.createObjectURL(output.blob);
@@ -79,80 +96,119 @@ export function ImageTool({
       }
     }
     setIsWorking(false);
+    setIsDone(true);
   };
 
-  return (
-    <ToolPage id={id}>
-      <FilePicker
-        accept={{ 'image/*': [] }}
-        disabled={isWorking}
-        icon={ImageIcon}
-        label="Choose photos"
-        photos={files}
-        text={
-          files.length > 0
-            ? `${files.length} chosen. Tap to change`
-            : 'Tap to choose photos'
-        }
-        onChoose={(chosen) => {
-          clearResults();
-          setFiles(chosen);
-        }}
-      />
+  const picker = (
+    <FilePicker
+      accept={{ 'image/*': [] }}
+      disabled={isWorking}
+      icon={ImageIcon}
+      isSmall={files.length > 0}
+      label="Choose photos"
+      text={files.length > 0 ? 'Add more photos' : 'Tap to choose photos'}
+      onChoose={(chosen) =>
+        changeFiles([
+          ...files,
+          ...chosen.map((file) => ({ key: nextKey.current++, file })),
+        ])
+      }
+    />
+  );
 
-      <Card className="space-y-6 rounded-2xl p-4">
-        <fieldset className="space-y-6" disabled={isWorking}>
-          {children}
-        </fieldset>
-
-        <Button
-          className="w-full"
-          isDisabled={files.length === 0 || !isReady || isWorking}
-          onClick={handleStart}
-        >
-          {isWorking ? (
-            <Working>
-              {results.length + failed.length} of {files.length}
-            </Working>
-          ) : (
-            action
+  if (isDone) {
+    return (
+      <ToolPage id={id}>
+        <section aria-label="Result" className="space-y-3">
+          {results.length > 0 && (
+            <ResultHeading>
+              {results.length === 1
+                ? 'Your photo is ready'
+                : `${results.length} photos are ready`}
+            </ResultHeading>
           )}
-        </Button>
-      </Card>
+          {failed.length > 0 && (
+            <ErrorMessage>
+              This browser could not process {failed.join(', ')}. {advice}
+            </ErrorMessage>
+          )}
+          <ul aria-label="Results" className="space-y-3">
+            {results.map((result) => (
+              <li key={result.url}>
+                <ResultCard
+                  result={result}
+                  showPreview={showPreview}
+                  showSaving={showSaving}
+                />
+              </li>
+            ))}
+          </ul>
+          {results.length > 0 && (
+            <PaymentGate>
+              {results.length === 1 ? (
+                <DownloadButton
+                  blob={results[0]!.blob}
+                  name={results[0]!.name}
+                />
+              ) : (
+                <DownloadAllButton files={results} />
+              )}
+            </PaymentGate>
+          )}
+          <Button className="w-full" variant="outline" onClick={clearResults}>
+            <ArrowLeft aria-hidden className="size-5" />
+            Back to your photos
+          </Button>
+          <NextTools />
+        </section>
+      </ToolPage>
+    );
+  }
 
-      {!isWorking && results.length > 0 && (
-        <ResultHeading>
-          {results.length === 1
-            ? 'Your photo is ready'
-            : `${results.length} photos are ready`}
-        </ResultHeading>
-      )}
+  if (files.length === 0) {
+    return <ToolPage id={id}>{picker}</ToolPage>;
+  }
 
-      {!isWorking && failed.length > 0 && (
-        <ErrorMessage>
-          This browser could not process {failed.join(', ')}. {advice}
-        </ErrorMessage>
-      )}
-
-      <ul aria-label="Results" className="space-y-3">
-        {results.map((result) => (
-          <li key={result.url}>
-            <ResultCard
-              result={result}
-              showPreview={showPreview}
-              showSaving={showSaving}
-            />
-          </li>
-        ))}
-      </ul>
-
-      {!isWorking && results.length > 0 && (
-        <PaymentGate>
-          {results.map(({ url, blob, name }) => (
-            <DownloadButton key={url} blob={blob} name={name} />
-          ))}
-        </PaymentGate>
-      )}
+  return (
+    <ToolPage isWide id={id}>
+      <ToolWorkspace
+        panel={
+          <>
+            <fieldset className="space-y-5" disabled={isWorking}>
+              {children}
+            </fieldset>
+            <Button
+              className="w-full"
+              end={ArrowRight}
+              isDisabled={!isReady || isWorking}
+              onClick={handleStart}
+            >
+              {isWorking ? (
+                <Working>
+                  {results.length + failed.length} of {files.length}
+                </Working>
+              ) : (
+                action
+              )}
+            </Button>
+          </>
+        }
+      >
+        {picker}
+        <FileGrid
+          disabled={isWorking}
+          files={files.map(({ key, file }) => ({
+            key,
+            file,
+            details: formatFileSize(file.size),
+            preview: <ImageThumb file={file} />,
+          }))}
+          label="Chosen photos"
+          onRemove={(key) =>
+            changeFiles(files.filter((one) => one.key !== key))
+          }
+        />
+      </ToolWorkspace>
     </ToolPage>
   );
 }
