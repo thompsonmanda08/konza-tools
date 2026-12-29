@@ -2,12 +2,13 @@ import type { PropsWithChildren } from 'react';
 
 import { PaymentGate } from '@/components/payment/payment-gate';
 import { DownloadButton } from '@/components/tools/download-button';
+import { NextTools } from '@/components/tools/next-tools';
 import { ResultHeading } from '@/components/tools/result-heading';
 import { formatFileSize } from '@/lib/files';
 
 export type PdfOutput = { blob: Blob; name: string; pages: number };
 
-/** A finished PDF: what it is, any details, then payment and download. */
+/** A finished PDF: what it is, any details, payment and download, next tools. */
 export function PdfResult({
   output,
   onDownload,
@@ -28,6 +29,7 @@ export function PdfResult({
           onDownload={onDownload}
         />
       </PaymentGate>
+      <NextTools />
     </section>
   );
 }
