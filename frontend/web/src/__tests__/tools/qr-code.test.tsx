@@ -112,7 +112,7 @@ describe('the screen', () => {
   const make = () =>
     userEvent.click(screen.getByRole('button', { name: 'Make the QR code' }));
 
-  it('makes a code for a link, and clears it when the text changes', async () => {
+  it('makes a code for a link, and goes back to change it', async () => {
     render(<QrPage />);
     type('konza.com');
     await make();
@@ -125,8 +125,11 @@ describe('the screen', () => {
       expect.any(Blob),
       'qr-konza-com.png',
     );
-    await userEvent.click(screen.getByRole('radio', { name: 'Text' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change the code' }),
+    );
     expect(screen.queryByAltText('Your QR code')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('konza.com');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:qr');
   });
 

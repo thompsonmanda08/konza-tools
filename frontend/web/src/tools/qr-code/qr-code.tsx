@@ -1,11 +1,13 @@
 'use client';
 
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 
 import { PaymentGate } from '@/components/payment/payment-gate';
 import { ChoicePicker } from '@/components/tools/choice-picker';
 import { DownloadButton } from '@/components/tools/download-button';
 import { ErrorMessage } from '@/components/tools/error-message';
+import { NextTools } from '@/components/tools/next-tools';
 import { ResultHeading } from '@/components/tools/result-heading';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
@@ -72,6 +74,44 @@ export function QrCode() {
     setIsWorking(false);
   };
 
+  if (output) {
+    return (
+      <ToolPage id="qr-code">
+        <section aria-label="Result" className="space-y-3">
+          <ResultHeading>Your QR code is ready</ResultHeading>
+          <p className="wrap-anywhere whitespace-pre-line">
+            {output.holds === 'link' ? 'It opens' : 'It shows'}:{' '}
+            <strong>{output.content}</strong>
+          </p>
+          <p className="text-sm text-gray-600">
+            PNG picture, {output.size} × {output.size} pixels,{' '}
+            {formatFileSize(output.blob.size)}
+          </p>
+          <PaymentGate showsResult>
+            {/* Inside the gate: if this tool is paid again, the code is the result */}
+            <Card className="animate-rise space-y-3 p-4 text-center">
+              {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
+              <img
+                alt="Your QR code"
+                className="mx-auto w-full max-w-64"
+                src={output.url}
+              />
+              <p className="text-sm text-gray-600">
+                Scan it with another phone before you print it.
+              </p>
+            </Card>
+            <DownloadButton blob={output.blob} name={qrName(output.content)} />
+          </PaymentGate>
+          <Button className="w-full" variant="outline" onClick={reset}>
+            <ArrowLeft aria-hidden className="size-5" />
+            Change the code
+          </Button>
+          <NextTools />
+        </section>
+      </ToolPage>
+    );
+  }
+
   return (
     <ToolPage id="qr-code">
       <Card className="p-4">
@@ -115,41 +155,13 @@ export function QrCode() {
                 }}
               />
             )}
-            <Button className="w-full" type="submit">
+            {error && <ErrorMessage>{error}</ErrorMessage>}
+            <Button className="w-full" end={ArrowRight} type="submit">
               {isWorking ? <Working /> : 'Make the QR code'}
             </Button>
           </fieldset>
         </form>
       </Card>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      {output && (
-        <section aria-label="Result" className="space-y-3">
-          <ResultHeading>Your QR code is ready</ResultHeading>
-          <p className="wrap-anywhere whitespace-pre-line">
-            {output.holds === 'link' ? 'It opens' : 'It shows'}:{' '}
-            <strong>{output.content}</strong>
-          </p>
-          <p className="text-sm text-gray-600">
-            PNG picture, {output.size} × {output.size} pixels,{' '}
-            {formatFileSize(output.blob.size)}
-          </p>
-          <PaymentGate showsResult>
-            {/* Inside the gate: if this tool is paid again, the code is the result */}
-            <Card className="animate-rise space-y-3 p-4 text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element -- local object URL */}
-              <img
-                alt="Your QR code"
-                className="mx-auto w-full max-w-64"
-                src={output.url}
-              />
-              <p className="text-sm text-gray-600">
-                Scan it with another phone before you print it.
-              </p>
-            </Card>
-            <DownloadButton blob={output.blob} name={qrName(output.content)} />
-          </PaymentGate>
-        </section>
-      )}
     </ToolPage>
   );
 }

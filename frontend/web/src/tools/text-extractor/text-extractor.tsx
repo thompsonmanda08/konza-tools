@@ -1,18 +1,24 @@
 'use client';
 
-import { Copy, ImageIcon } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, ArrowRight, Copy, ImageIcon } from 'lucide-react';
+import { useRef, useState } from 'react';
 
 import { PaymentGate } from '@/components/payment/payment-gate';
 import { DownloadButton } from '@/components/tools/download-button';
 import { ErrorMessage } from '@/components/tools/error-message';
+import {
+  FileGrid,
+  ImageThumb,
+  ToolWorkspace,
+} from '@/components/tools/file-grid';
 import { FilePicker } from '@/components/tools/file-picker';
+import { NextTools } from '@/components/tools/next-tools';
 import { ResultHeading } from '@/components/tools/result-heading';
 import { ToolPage } from '@/components/tools/tool-page';
 import { Working } from '@/components/tools/working';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
+import { formatFileSize } from '@/lib/files';
 
 import { type Progress, readText } from './read-text';
 
@@ -62,22 +68,31 @@ function TextResult({ original }: { original: string }) {
 }
 
 export function TextExtractor() {
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<{ key: number; file: File }[]>([]);
   const [output, setOutput] = useState<Output | null>(null);
   const [error, setError] = useState('');
   const [isWorking, setIsWorking] = useState(false);
   const [progress, setProgress] = useState<Progress>(null);
+  const nextKey = useRef(0);
 
   const reset = () => {
     setOutput(null);
     setError('');
   };
 
+  const changeFiles = (next: typeof files) => {
+    reset();
+    setFiles(next);
+  };
+
   const handleStart = async () => {
     reset();
     setIsWorking(true);
     try {
-      const { text, confidence, failed } = await readText(files, setProgress);
+      const { text, confidence, failed } = await readText(
+        files.map(({ file }) => file),
+        setProgress,
+      );
 
       if (text) setOutput({ text, confidence });
       if (failed.length > 0) {
@@ -93,53 +108,12 @@ export function TextExtractor() {
     setIsWorking(false);
   };
 
-  return (
-    <ToolPage id="text-extractor">
-      <FilePicker
-        accept={{ 'image/*': [] }}
-        disabled={isWorking}
-        icon={ImageIcon}
-        label="Choose photos"
-        photos={files}
-        text={
-          files.length > 0
-            ? `${files.length} chosen. Tap to change`
-            : 'Tap to choose photos of text'
-        }
-        onChoose={(chosen) => {
-          reset();
-          setFiles(chosen);
-        }}
-      />
-      <Card className="space-y-4 p-4">
-        <p className="text-sm text-gray-600">
-          For printed text in English. Other languages with the same letters
-          work, with more mistakes. It cannot read handwriting.
-        </p>
-        <p className="text-sm text-gray-600">
-          The first time, your phone downloads the reader: about 4.5 MB of data.
-          Your photos stay on your phone.
-        </p>
-        <Button
-          className="w-full"
-          isDisabled={files.length === 0 || isWorking}
-          onClick={handleStart}
-        >
-          {isWorking ? (
-            <Working>
-              {progress
-                ? `${files.length > 1 ? `photo ${progress.photo} of ${files.length}, ` : ''}${progress.percent}%`
-                : 'loading the reader'}
-            </Working>
-          ) : (
-            'Read the text'
-          )}
-        </Button>
-      </Card>
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      {output && (
+  if (output) {
+    return (
+      <ToolPage id="text-extractor">
         <section aria-label="Result" className="space-y-3">
           <ResultHeading>Your text is ready</ResultHeading>
+          {error && <ErrorMessage>{error}</ErrorMessage>}
           <p className="text-gray-600">
             {output.text.split(/\s+/).length} words. It starts with:
           </p>
@@ -161,8 +135,87 @@ export function TextExtractor() {
           <PaymentGate showsResult>
             <TextResult original={output.text} />
           </PaymentGate>
+          <Button className="w-full" variant="outline" onClick={reset}>
+            <ArrowLeft aria-hidden className="size-5" />
+            Back to your photos
+          </Button>
+          <NextTools />
         </section>
-      )}
+      </ToolPage>
+    );
+  }
+
+  const picker = (
+    <FilePicker
+      accept={{ 'image/*': [] }}
+      disabled={isWorking}
+      icon={ImageIcon}
+      isSmall={files.length > 0}
+      label="Choose photos"
+      text={
+        files.length > 0 ? 'Add more photos' : 'Tap to choose photos of text'
+      }
+      onChoose={(chosen) =>
+        changeFiles([
+          ...files,
+          ...chosen.map((file) => ({ key: nextKey.current++, file })),
+        ])
+      }
+    />
+  );
+
+  if (files.length === 0) {
+    return <ToolPage id="text-extractor">{picker}</ToolPage>;
+  }
+
+  return (
+    <ToolPage isWide id="text-extractor">
+      <ToolWorkspace
+        panel={
+          <>
+            <p className="text-sm text-gray-600">
+              For printed text in English. Other languages with the same letters
+              work, with more mistakes. It cannot read handwriting.
+            </p>
+            <p className="text-sm text-gray-600">
+              The first time, your phone downloads the reader: about 4.5 MB of
+              data. Your photos stay on your phone.
+            </p>
+            {error && <ErrorMessage>{error}</ErrorMessage>}
+            <Button
+              className="w-full"
+              end={ArrowRight}
+              isDisabled={isWorking}
+              onClick={handleStart}
+            >
+              {isWorking ? (
+                <Working>
+                  {progress
+                    ? `${files.length > 1 ? `photo ${progress.photo} of ${files.length}, ` : ''}${progress.percent}%`
+                    : 'loading the reader'}
+                </Working>
+              ) : (
+                'Read the text'
+              )}
+            </Button>
+          </>
+        }
+      >
+        {picker}
+        <FileGrid
+          disabled={isWorking}
+          files={files.map(({ key, file }) => ({
+            key,
+            file,
+            details: formatFileSize(file.size),
+            preview: <ImageThumb file={file} />,
+          }))}
+          label="Chosen photos"
+          onRemove={(key) =>
+            changeFiles(files.filter((one) => one.key !== key))
+          }
+        />
+      </ToolWorkspace>
     </ToolPage>
   );
 }

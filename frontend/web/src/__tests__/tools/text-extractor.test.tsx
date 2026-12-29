@@ -158,6 +158,17 @@ describe('the screen', () => {
     expect(await blob.text()).toBe('Hello Mary');
   });
 
+  it('goes back to the chosen photos from the result', async () => {
+    await read('a.png');
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Back to your photos' }),
+    );
+    expect(
+      screen.getByRole('list', { name: 'Chosen photos' }),
+    ).toHaveTextContent('a.png');
+    expect(screen.queryByLabelText('You can correct it here')).toBeNull();
+  });
+
   it('warns about a photo that is hard to read', async () => {
     recognize
       .mockResolvedValueOnce(found('H3l1o '.repeat(40), 40))
