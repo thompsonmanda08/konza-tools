@@ -38,11 +38,13 @@ import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDate, today } from '@/lib/dates';
-import { loadFont } from '@/lib/pdf-font';
+import { loadFont, plain } from '@/lib/pdf-font';
 import {
   type Changes,
+  inks,
   type Mark,
   type PictureMark,
+  type Place,
   saveChanges,
   type Shape,
   type ShapeMark,
@@ -71,13 +73,22 @@ type Output = PdfOutput & {
 
 /** A mark before it has a place. */
 type New =
-  | Pick<ShapeMark, 'kind' | 'shape' | 'scale'>
-  | Pick<PictureMark, 'kind' | 'picture' | 'width' | 'height'>
-  | Pick<TextMark, 'kind' | 'text' | 'size' | 'spacing'>;
+  | Omit<ShapeMark, keyof Place>
+  | Omit<PictureMark, keyof Place>
+  | Omit<TextMark, keyof Place>;
+
+const newText = {
+  ...plain,
+  kind: 'text',
+  text: '',
+  size: 12,
+  spacing: 0,
+  underline: false,
+  align: 'left',
+} as const;
 
 const nothing: Changes = {
   marks: [],
-  ink: 'black',
   values: {},
   turns: {},
   removed: [],
@@ -230,8 +241,11 @@ function Pages({
   const [isSafe, setIsSafe] = useState(true);
   const isHere = useRef(true);
 
-  const { marks, turns, removed, values, ink } = changes;
+  const { marks, turns, removed, values } = changes;
   const all = Array.from({ length: view.pageCount }, (_, index) => index + 1);
+  const lastColor = marks.findLast((mark) => mark.kind !== 'picture')?.color;
+  const isBlue = lastColor === inks.blue;
+  const color = isBlue ? inks.blue : inks.black;
   const pages = all.filter((number) => !removed.includes(number));
   const chosen = marks.find(({ id }) => id === selected);
   const ready = marks.filter(
@@ -332,7 +346,12 @@ function Pages({
   const sign = (shape: Shape) => {
     setSignature(shape);
     setDialog(null);
-    add({ kind: 'shape', shape, scale: scaleFor(shape.width, shape.height) });
+    add({
+      kind: 'shape',
+      shape,
+      scale: scaleFor(shape.width, shape.height),
+      color,
+    });
   };
 
   const handlePhoto = async (chosenFile?: File) => {
@@ -472,7 +491,6 @@ function Pages({
       )}
       <PageMarker
         disabled={isWorking}
-        ink={ink}
         marks={marks}
         page={page}
         pages={pages}
@@ -550,12 +568,7 @@ function Pages({
             icon={CalendarDays}
             label="Add today's date"
             onClick={() =>
-              add({
-                kind: 'text',
-                text: formatDate(today()),
-                size: 12,
-                spacing: 0,
-              })
+              add({ ...newText, text: formatDate(today()), color })
             }
           >
             Date
@@ -565,16 +578,16 @@ function Pages({
               <Tool
                 icon={Type}
                 label="Add text"
-                onClick={() =>
-                  add({ kind: 'text', text: '', size: 12, spacing: 0 })
-                }
+                onClick={() => add({ ...newText, color })}
               >
                 Text
               </Tool>
               <Tool
                 icon={Check}
                 label="Add tick"
-                onClick={() => add({ kind: 'shape', shape: tick, scale: 1 })}
+                onClick={() =>
+                  add({ kind: 'shape', shape: tick, scale: 1, color })
+                }
               >
                 Tick
               </Tool>
@@ -591,12 +604,21 @@ function Pages({
           )}
           <Tool
             icon={Droplet}
-            label={ink === 'black' ? 'Black ink' : 'Blue ink'}
+            label={isBlue ? 'Blue ink' : 'Black ink'}
             onClick={() =>
-              change({ ink: ink === 'black' ? 'blue' : 'black' }, 'ink')
+              change(
+                {
+                  marks: marks.map((mark) =>
+                    mark.kind === 'picture'
+                      ? mark
+                      : { ...mark, color: isBlue ? inks.black : inks.blue },
+                  ),
+                },
+                'ink',
+              )
             }
           >
-            {ink === 'black' ? 'Black ink' : 'Blue ink'}
+            {isBlue ? 'Blue ink' : 'Black ink'}
           </Tool>
           <Tool
             icon={Undo2}

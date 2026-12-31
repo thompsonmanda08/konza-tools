@@ -1,16 +1,24 @@
-import type { PDFImage, PDFPage } from '@cantoo/pdf-lib';
+import type { PDFFont, PDFImage, PDFPage } from '@cantoo/pdf-lib';
 
 import { fillFields, prepareFields } from '@/lib/pdf-fields';
-import { embedFont } from '@/lib/pdf-font';
+import { embedFont, type Face, faceFor, plain } from '@/lib/pdf-font';
 import { checkCharacters, FormProblem, printable } from '@/lib/pdf-text';
 
 /** In points, from the top left of the page as shown. Pages count from 1. */
-type Place = { id: number; page: number; left: number; top: number };
+export type Place = { id: number; page: number; left: number; top: number };
 
 /** A filled SVG path in a box of this size. */
 export type Shape = { path: string; width: number; height: number };
 
-export type ShapeMark = Place & { kind: 'shape'; shape: Shape; scale: number };
+/** Red, green and blue, from 0 to 1. */
+export type Color = readonly [number, number, number];
+
+export type ShapeMark = Place & {
+  kind: 'shape';
+  shape: Shape;
+  scale: number;
+  color: Color;
+};
 
 /** A PNG. The page shows through its white parts. */
 export type PictureMark = Place & {
@@ -20,27 +28,39 @@ export type PictureMark = Place & {
   height: number;
 };
 
+export type Align = 'left' | 'center' | 'right';
+
 /** The first baseline is `size` below `top`. */
-export type TextMark = Place & {
-  kind: 'text';
-  text: string;
-  size: number;
-  /** Extra points between letters, for forms with a box for each letter. */
-  spacing: number;
-};
+export type TextMark = Place &
+  Face & {
+    kind: 'text';
+    text: string;
+    size: number;
+    /** Extra points between letters, for forms with a box for each letter. */
+    spacing: number;
+    underline: boolean;
+    /** Next to the widest line. */
+    align: Align;
+    color: Color;
+  };
 
 export type Mark = ShapeMark | PictureMark | TextMark;
 
 export const LINE_HEIGHT = 1.2;
 
 /** The ink on the paper, not a color of our screens. */
-export const inks = { black: [0, 0, 0], blue: [0.08, 0.2, 0.65] };
+export const inks = {
+  black: [0, 0, 0],
+  blue: [0.08, 0.2, 0.65],
+  red: [0.75, 0.1, 0.1],
+  green: [0.05, 0.4, 0.15],
+} satisfies Record<string, Color>;
 
-export type Ink = keyof typeof inks;
+/** Parts of the size: the line's height, and its distance to the baseline. */
+export const UNDERLINE = { height: 0.05, gap: 0.075 };
 
 export type Changes = {
   marks: Mark[];
-  ink: Ink;
   /** New values of the form's own fields, by name. */
   values: Record<string, string>;
   /** Extra turn of a page: 90, 180 or 270. */
@@ -91,7 +111,7 @@ const turnOf = (page: PDFPage) =>
  */
 export async function saveChanges(
   file: Blob,
-  { marks, ink, values, turns, removed }: Changes,
+  { marks, values, turns, removed }: Changes,
   password?: string,
 ): Promise<{ blob: Blob; pages: number; isFlattened: boolean }> {
   const {
@@ -118,18 +138,36 @@ export async function saveChanges(
   if (kept.length === 0) throw new FormProblem('Keep at least one page.');
 
   const shown = marks.filter(({ page }) => kept.includes(page - 1));
-  const texts = shown.flatMap((mark) =>
-    mark.kind === 'text' ? [printable(mark.text)] : [],
-  );
-  const hasValues = Object.keys(values).length > 0;
-  const font = texts.length > 0 || hasValues ? await embedFont(pdf) : null;
+  const fonts = new Map<string, PDFFont>();
+  const getFont = async (face: Face) => {
+    const key = JSON.stringify(face);
 
-  if (font) {
-    checkCharacters(font, texts);
+    if (!fonts.has(key)) fonts.set(key, await embedFont(pdf, face));
+
+    return fonts.get(key)!;
+  };
+  const texts = new Map<TextMark, { font: PDFFont; lines: string[] }>();
+
+  for (const mark of shown) {
+    if (mark.kind !== 'text') continue;
+    texts.set(mark, {
+      font: await getFont(faceFor(mark.text, mark)),
+      lines: printable(mark.text).split('\n'),
+    });
+  }
+  for (const font of fonts.values()) {
+    checkCharacters(
+      font,
+      [...texts.values()].flatMap((text) =>
+        text.font === font ? text.lines : [],
+      ),
+    );
+  }
+  if (Object.keys(values).length > 0) {
     await fillFields(
       pdf,
       values,
-      font,
+      await getFont(plain),
       kept.map((index) => pdf.getPage(index)),
     );
   }
@@ -140,6 +178,16 @@ export async function saveChanges(
     target.setRotation(degrees((turnOf(target) + turn) % 360));
   }
 
+  /** Letter by letter: with a whole line, Times counts them closer together. */
+  const widthOf = (mark: TextMark, line: string) =>
+    [...line].reduce(
+      (sum, letter) =>
+        sum +
+        texts.get(mark)!.font.widthOfTextAtSize(letter, mark.size) +
+        mark.spacing,
+      0,
+    );
+
   const sizeOf = (mark: Mark) => {
     if (mark.kind === 'picture') return mark;
     if (mark.kind === 'shape') {
@@ -148,16 +196,10 @@ export async function saveChanges(
         height: mark.shape.height * mark.scale,
       };
     }
-    const lines = printable(mark.text).split('\n');
+    const { lines } = texts.get(mark)!;
 
     return {
-      width: Math.max(
-        ...lines.map(
-          (line) =>
-            font!.widthOfTextAtSize(line, mark.size) +
-            line.length * mark.spacing,
-        ),
-      ),
+      width: Math.max(...lines.map((line) => widthOf(mark, line))),
       height: lines.length * mark.size * LINE_HEIGHT,
     };
   };
@@ -200,33 +242,57 @@ export async function saveChanges(
   const isFlattened = hasFields && (mustCopy || shown.some(liesOnField));
 
   if (isFlattened) {
-    await prepareFields(pdf, font ?? (await embedFont(pdf)));
+    await prepareFields(pdf, await getFont(plain));
     pdf.getForm().flatten({ updateFieldAppearances: false });
   }
 
-  const color = rgb(...(inks[ink] as [number, number, number]));
   const pictures = new Map<Blob, PDFImage>();
 
   for (const mark of shown) {
     const page = pdf.getPage(mark.page - 1);
     const turn = turnOf(page);
-    const at = (down: number) => ({
-      ...toPaper(visible(page), turn, mark.left, mark.top + down),
+    const at = (down: number, along = 0) => ({
+      ...toPaper(visible(page), turn, mark.left + along, mark.top + down),
       rotate: degrees(turn),
     });
 
     if (mark.kind === 'shape') {
       const { shape, scale } = mark;
 
-      page.drawSvgPath(shape.path, { ...at(0), scale, color, borderWidth: 0 });
+      page.drawSvgPath(shape.path, {
+        ...at(0),
+        scale,
+        color: rgb(...mark.color),
+        borderWidth: 0,
+      });
     } else if (mark.kind === 'text') {
-      page.drawText(printable(mark.text), {
-        ...at(mark.size),
-        color,
-        font: font!,
-        size: mark.size,
-        lineHeight: mark.size * LINE_HEIGHT,
-        characterSpacing: mark.spacing,
+      const { font, lines } = texts.get(mark)!;
+      const { size, spacing, underline, align } = mark;
+      const color = rgb(...mark.color);
+      const room = sizeOf(mark).width;
+
+      page.setFont(font);
+      lines.forEach((line, index) => {
+        if (!line) return;
+        const width = widthOf(mark, line);
+        const along =
+          { left: 0, center: 0.5, right: 1 }[align] * (room - width);
+        const baseline = size + index * size * LINE_HEIGHT;
+
+        page.drawText(line, {
+          ...at(baseline, along),
+          color,
+          size,
+          characterSpacing: spacing,
+        });
+        if (underline) {
+          page.drawRectangle({
+            ...at(baseline + (UNDERLINE.gap + UNDERLINE.height) * size, along),
+            color,
+            width,
+            height: UNDERLINE.height * size,
+          });
+        }
       });
     } else {
       const { picture, width, height } = mark;

@@ -4,7 +4,7 @@ import { type ComponentProps, useState } from 'react';
 
 import { PageMarker } from '@/components/pdf/page-marker';
 import type { Field } from '@/lib/pdf-fields';
-import { type Mark, tick } from '@/lib/pdf-marks';
+import { inks, type Mark, tick } from '@/lib/pdf-marks';
 import type { PdfView } from '@/lib/pdf-view';
 
 type Props = ComponentProps<typeof PageMarker>;
@@ -41,6 +41,7 @@ const mark: Mark = {
   kind: 'shape',
   shape: tick,
   scale: 1,
+  color: inks.black,
 };
 
 beforeEach(() => {
@@ -62,7 +63,6 @@ async function show(props: Partial<Props> = {}) {
     return (
       <PageMarker
         disabled={false}
-        ink="black"
         pages={[1, 2, 4]}
         turn={0}
         values={null}
@@ -163,6 +163,17 @@ describe('PageMarker', () => {
       { size: 20 },
       { width: 60, height: 30 },
     ]);
+  });
+
+  it('shows each mark in its own color', async () => {
+    await show({
+      marks: [mark, { ...mark, id: 2, color: inks.red }] as Mark[],
+    });
+    const fills = [...document.querySelectorAll('svg path[fill]')].map((path) =>
+      path.getAttribute('fill'),
+    );
+
+    expect(fills).toEqual(['rgb(0 0 0)', 'rgb(191.25 25.5 25.5)']);
   });
 
   it('goes through the pages that are left', async () => {

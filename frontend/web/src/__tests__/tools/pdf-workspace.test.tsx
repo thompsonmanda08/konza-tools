@@ -11,7 +11,7 @@ import PDFEditPage from '@/app/(tools)/pdf-edit/page';
 import PDFSignPage from '@/app/(tools)/pdf-sign/page';
 import { downloadBlob } from '@/lib/files';
 import type { Field } from '@/lib/pdf-fields';
-import { type Changes, saveChanges } from '@/lib/pdf-marks';
+import { type Changes, inks, saveChanges } from '@/lib/pdf-marks';
 import { readPicture } from '@/lib/pdf-picture';
 import { FormProblem } from '@/lib/pdf-text';
 import { openPdf, PasswordNeeded, type PdfView } from '@/lib/pdf-view';
@@ -29,8 +29,8 @@ vi.mock('@/lib/pdf-view', async (original) => ({
   openPdf: vi.fn(),
 }));
 vi.mock('@/lib/pdf-picture', () => ({ readPicture: vi.fn() }));
-vi.mock('@/lib/pdf-font', () => ({
-  FONT_NAME: 'Konza PDF',
+vi.mock('@/lib/pdf-font', async (original) => ({
+  ...(await original<typeof import('@/lib/pdf-font')>()),
   loadFont: vi.fn(async () => new ArrayBuffer(0)),
 }));
 
@@ -186,10 +186,13 @@ describe('PDF Sign', () => {
     await click('Save signed PDF');
     await waitFor(() => expect(saveChanges).toHaveBeenCalled());
     expect(written()).toMatchObject({
-      ink: 'blue',
       marks: [
         { kind: 'picture', width: 150, height: 75 },
-        { kind: 'text', text: expect.stringMatching(/^\d+ \w+ \d{4}$/) },
+        {
+          kind: 'text',
+          text: expect.stringMatching(/^\d+ \w+ \d{4}$/),
+          color: inks.blue,
+        },
       ],
     });
     await screen.findByText(/is ready/);

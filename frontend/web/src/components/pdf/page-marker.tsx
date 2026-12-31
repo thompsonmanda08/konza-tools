@@ -21,11 +21,10 @@ import { ErrorMessage } from '@/components/tools/error-message';
 import { PhotoMark } from '@/components/pdf/photo-mark';
 import { Button } from '@/components/ui/button';
 import type { Field } from '@/lib/pdf-fields';
-import { FONT_NAME } from '@/lib/pdf-font';
+import { faceFor, fontStyle } from '@/lib/pdf-font';
 import {
   type Changes,
-  type Ink,
-  inks,
+  type Color,
   LINE_HEIGHT,
   type Mark,
   tick,
@@ -33,6 +32,9 @@ import {
 import type { PdfView, Size } from '@/lib/pdf-view';
 
 const MIN_TAP = 44;
+
+const css = (color: Color) =>
+  `rgb(${color.map((part) => part * 255).join(' ')})`;
 
 const nameOf = (mark: Mark) => {
   if (mark.kind === 'picture') return 'Picture';
@@ -67,7 +69,6 @@ export function PageMarker({
   page,
   turn,
   marks,
-  ink,
   selected,
   values,
   disabled,
@@ -83,7 +84,6 @@ export function PageMarker({
   page: number;
   turn: number;
   marks: Mark[];
-  ink: Ink;
   /** Id of a mark. */
   selected: number | null;
   /** Null when the form's own fields are not offered. */
@@ -256,8 +256,6 @@ export function PageMarker({
     }
   };
 
-  const color = `rgb(${inks[ink].map((part) => part * 255).join(' ')})`;
-
   return (
     <div className="space-y-3">
       <div
@@ -348,7 +346,7 @@ export function PageMarker({
                         className="size-full"
                         viewBox={`0 0 ${at.shape.width} ${at.shape.height}`}
                       >
-                        <path d={at.shape.path} fill={color} />
+                        <path d={at.shape.path} fill={css(at.color)} />
                       </svg>
                     )}
                     {at.kind === 'picture' && (
@@ -358,10 +356,9 @@ export function PageMarker({
                       <span
                         className="block text-left whitespace-pre"
                         style={{
-                          color,
-                          fontFamily: `"${FONT_NAME}", Arial, sans-serif`,
+                          ...fontStyle(faceFor(at.text, at)),
+                          color: css(at.color),
                           fontSize: at.size * scale,
-                          fontWeight: 400,
                           letterSpacing: at.spacing * scale,
                           lineHeight: LINE_HEIGHT,
                           opacity: at.text ? 1 : 0.5,
