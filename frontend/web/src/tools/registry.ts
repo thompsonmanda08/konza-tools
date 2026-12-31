@@ -27,6 +27,13 @@ export type Tool = {
   keywords: string[];
 };
 
+/** The tools that work today, of one kind or of all. Only these are linked. */
+export const readyTools = (category?: Tool['category']) =>
+  tools.filter(
+    (tool) =>
+      tool.status === 'ready' && (!category || tool.category === category),
+  );
+
 export const tools: Tool[] = [
   {
     id: 'invoice',

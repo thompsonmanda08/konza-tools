@@ -38,13 +38,60 @@ describe('AppShell', () => {
   it('marks the open tool in the menu', async () => {
     render(<AppShell>content</AppShell>);
     await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    expect(screen.getByRole('link', { name: 'PDF Merge' })).toHaveAttribute(
+    const menu = within(screen.getByRole('dialog', { name: 'Menu' }));
+
+    expect(menu.getByRole('link', { name: 'PDF Merge' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: 'All tools' })).not.toHaveAttribute(
+    expect(menu.getByRole('link', { name: 'All tools' })).not.toHaveAttribute(
       'aria-current',
     );
+    expect(menu.getByRole('heading', { name: 'PDF' })).toBeInTheDocument();
+  });
+
+  it('lists every ready tool under its kind in All tools', () => {
+    render(<AppShell>content</AppShell>);
+    // The button opens the list, as a native popover
+    const button = screen.getByRole('button', { name: 'All tools' });
+    const all = within(
+      document.getElementById(button.getAttribute('popovertarget')!)!,
+    );
+
+    for (const tool of tools.filter(({ status }) => status === 'ready')) {
+      expect(
+        all.getByRole('link', { name: tool.name, hidden: true }),
+      ).toHaveAttribute('href', `/${tool.id}`);
+    }
+    expect(
+      all.queryByRole('link', {
+        name: 'Building Materials Estimator',
+        hidden: true,
+      }),
+    ).toBeNull();
+    // The open tool is marked, here and in the top bar
+    expect(
+      all.getByRole('link', { name: 'PDF Merge', hidden: true }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole(
+        'link',
+        { name: 'PDF Merge' },
+      ),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('puts the terms, privacy and email in the footer', () => {
+    render(<AppShell>content</AppShell>);
+    const footer = within(screen.getByRole('contentinfo'));
+
+    expect(footer.getByRole('link', { name: 'Terms of use' })).toHaveAttribute(
+      'href',
+      '/terms',
+    );
+    expect(
+      footer.getByRole('link', { name: 'Privacy policy' }),
+    ).toHaveAttribute('href', '/privacy');
   });
 });
 

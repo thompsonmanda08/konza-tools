@@ -251,6 +251,10 @@ export function PassportPhoto() {
               Most offices want a plain white background. We do not change the
               background or the face.
             </p>
+          </fieldset>
+        }
+        action={
+          <>
             {error && <ErrorMessage>{error}</ErrorMessage>}
             <Button
               className="w-full"
@@ -260,7 +264,7 @@ export function PassportPhoto() {
             >
               {isWorking ? <Working /> : 'Make the photos'}
             </Button>
-          </fieldset>
+          </>
         }
       >
         {picker}

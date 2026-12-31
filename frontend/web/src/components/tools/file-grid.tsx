@@ -153,16 +153,41 @@ export function ImageThumb({ file }: { file: File }) {
  */
 export function ToolWorkspace({
   panel,
+  action,
   children,
 }: {
   panel: ReactNode;
+  /** The main button. Given apart from a tall panel, only it stays at the bottom of a phone. */
+  action?: ReactNode;
   children: ReactNode;
 }) {
+  const bar =
+    'sticky bottom-0 z-10 -mx-4 mt-4 space-y-3 bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]';
+
+  if (!action) {
+    return (
+      <div className="lg:grid lg:grid-cols-[1fr_20rem] lg:items-start lg:gap-8">
+        <div className="space-y-4">{children}</div>
+        <aside
+          className={`${bar} lg:top-20 lg:bottom-auto lg:mx-0 lg:mt-0 lg:rounded-2xl lg:border lg:border-gray-200 lg:p-5`}
+        >
+          {panel}
+        </aside>
+      </div>
+    );
+  }
+
   return (
     <div className="lg:grid lg:grid-cols-[1fr_20rem] lg:items-start lg:gap-8">
       <div className="space-y-4">{children}</div>
-      <aside className="sticky bottom-0 z-10 -mx-4 mt-4 space-y-3 bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:top-20 lg:bottom-auto lg:mx-0 lg:mt-0 lg:rounded-2xl lg:border lg:border-gray-200 lg:p-5">
-        {panel}
+      {/* contents on a phone: the bar sticks to the whole screen, not to the panel */}
+      <aside className="contents lg:sticky lg:top-20 lg:block lg:space-y-5 lg:rounded-2xl lg:border lg:border-gray-200 lg:p-5">
+        <div className="mt-6 block lg:mt-0">{panel}</div>
+        <div
+          className={`${bar} lg:static lg:mx-0 lg:mt-0 lg:bg-transparent lg:p-0`}
+        >
+          {action}
+        </div>
       </aside>
     </div>
   );
