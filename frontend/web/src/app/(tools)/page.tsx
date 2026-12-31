@@ -3,7 +3,7 @@ import { ToolFinder } from '@/components/layout/tool-finder';
 import { StructuredData } from '@/components/tools/structured-data';
 import { ToolCard } from '@/components/tools/tool-card';
 import { siteUrl } from '@/lib/site';
-import { categories, tools } from '@/tools/registry';
+import { categories, readyTools, tools } from '@/tools/registry';
 
 const soon = tools.filter((tool) => tool.status !== 'ready');
 
@@ -26,15 +26,11 @@ export default function HomePage() {
           <div key={id} className="scroll-mt-20 pt-8" id={id}>
             <h3 className="mb-2 text-xl font-medium">{name}</h3>
             <ul className="grid gap-x-8 gap-y-1 md:grid-cols-2 lg:grid-cols-3 lg:gap-4 xl:grid-cols-4">
-              {tools
-                .filter(
-                  (tool) => tool.category === id && tool.status === 'ready',
-                )
-                .map((tool, index) => (
-                  <li key={tool.id}>
-                    <ToolCard order={index} tool={tool} />
-                  </li>
-                ))}
+              {readyTools(id).map((tool, index) => (
+                <li key={tool.id}>
+                  <ToolCard order={index} tool={tool} />
+                </li>
+              ))}
             </ul>
           </div>
         ))}

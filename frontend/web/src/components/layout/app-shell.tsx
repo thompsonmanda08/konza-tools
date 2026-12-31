@@ -2,22 +2,24 @@
 
 import { ChevronDown, Menu } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { type PropsWithChildren, useId, useRef } from 'react';
 
 import { LogoMark } from '@/components/layout/logo';
 import { Sidebar } from '@/components/layout/sidebar';
 import { ToolPicture } from '@/components/tools/tool-picture';
 import { Button } from '@/components/ui/button';
-import { categories, tools } from '@/tools/registry';
+import { supportEmail } from '@/lib/contact';
+import { categories, readyTools } from '@/tools/registry';
 
-const ready = tools.filter((tool) => tool.status === 'ready');
-// The jobs people come for most, as links of their own on a large screen
-const featured = ['pdf-merge', 'pdf-compress', 'image-compress'].map((id) =>
-  ready.find((tool) => tool.id === id)!,
-);
+// The jobs people come for most, as links of their own on a large screen.
+// A tool that is not ready drops out instead of breaking every page.
+const featuredIds = ['pdf-merge', 'pdf-compress', 'image-compress'];
+const featured = readyTools().filter(({ id }) => featuredIds.includes(id));
 
 export function AppShell({ children }: PropsWithChildren) {
   const menu = useRef<HTMLDialogElement>(null);
+  const pathname = usePathname() ?? '';
   const closeMenu = () => menu.current?.close();
   const allTools = useRef<HTMLDivElement>(null);
   const allToolsId = useId();
@@ -50,14 +52,15 @@ export function AppShell({ children }: PropsWithChildren) {
             {featured.map(({ id, name }) => (
               <Link
                 key={id}
-                className="hidden min-h-11 items-center rounded-full px-4 font-semibold hover:bg-gray-100 lg:flex"
+                aria-current={pathname === `/${id}` ? 'page' : undefined}
+                className="hidden min-h-11 items-center rounded-full px-4 font-semibold hover:bg-gray-100 aria-[current=page]:bg-gray-100 lg:flex"
                 href={`/${id}`}
               >
                 {name}
               </Link>
             ))}
             <button
-              className="flex min-h-11 items-center gap-1 rounded-full px-4 font-semibold hover:bg-gray-100"
+              className="flex min-h-11 items-center gap-1 rounded-full px-4 font-semibold hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               popoverTarget={allToolsId}
               type="button"
             >
@@ -67,7 +70,7 @@ export function AppShell({ children }: PropsWithChildren) {
           </nav>
           <Button
             aria-label="Open menu"
-            className="gap-2 bg-gray-100 px-4"
+            className="gap-2 bg-gray-100 px-4 md:hidden"
             variant="ghost"
             onClick={() => menu.current?.showModal()}
           >
@@ -86,36 +89,57 @@ export function AppShell({ children }: PropsWithChildren) {
         popover="auto"
         role="region"
       >
-        <div className="grid grid-cols-4 gap-8">
+        <div className="grid grid-cols-2 gap-8 lg:grid-cols-4">
           {categories.map(({ id, name }) => (
             <div key={id}>
               <h2 className="mb-2 px-2 text-sm font-medium text-gray-600">
                 {name}
               </h2>
               <ul className="space-y-1">
-                {ready
-                  .filter((tool) => tool.category === id)
-                  .map((tool) => (
-                    <li key={tool.id}>
-                      <Link
-                        className="group flex min-h-11 items-center gap-3 rounded-xl p-1.5 font-medium text-gray-900 hover:bg-gray-100"
-                        href={`/${tool.id}`}
-                        onClick={closeAllTools}
-                      >
-                        <ToolPicture
-                          className="w-10 shrink-0 rounded-lg p-0.5"
-                          id={tool.id}
-                        />
-                        {tool.name}
-                      </Link>
-                    </li>
-                  ))}
+                {readyTools(id).map((tool) => (
+                  <li key={tool.id}>
+                    <Link
+                      aria-current={
+                        pathname === `/${tool.id}` ? 'page' : undefined
+                      }
+                      className="group flex min-h-11 items-center gap-3 rounded-xl p-1.5 font-medium text-gray-900 hover:bg-gray-100 aria-[current=page]:bg-gray-100"
+                      href={`/${tool.id}`}
+                      onClick={closeAllTools}
+                    >
+                      <ToolPicture
+                        className="w-10 shrink-0 rounded-lg p-0.5"
+                        id={tool.id}
+                      />
+                      {tool.name}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
           ))}
         </div>
       </div>
       <main>{children}</main>
+      <footer className="mx-auto flex max-w-6xl flex-wrap gap-x-6 px-4 py-8 text-sm text-gray-600">
+        <Link
+          className="flex min-h-11 items-center hover:underline"
+          href="/terms"
+        >
+          Terms of use
+        </Link>
+        <Link
+          className="flex min-h-11 items-center hover:underline"
+          href="/privacy"
+        >
+          Privacy policy
+        </Link>
+        <a
+          className="flex min-h-11 items-center hover:underline"
+          href={`mailto:${supportEmail}`}
+        >
+          {supportEmail}
+        </a>
+      </footer>
     </>
   );
 }

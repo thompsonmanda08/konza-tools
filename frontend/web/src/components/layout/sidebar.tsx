@@ -6,21 +6,21 @@ import { usePathname } from 'next/navigation';
 
 import { LogoMark } from '@/components/layout/logo';
 import { Button } from '@/components/ui/button';
-import { supportEmail } from '@/lib/contact';
 import { cn } from '@/lib/utils';
-import { categories, tools } from '@/tools/registry';
+import { categories, readyTools } from '@/tools/registry';
 
 const groups = [
   { name: '', links: [{ name: 'All tools', href: '/' }] },
   ...categories.map(({ id, name }) => ({
     name,
-    links: tools
-      .filter((tool) => tool.category === id && tool.status === 'ready')
-      .map((tool) => ({ name: tool.name, href: `/${tool.id}` })),
+    links: readyTools(id).map((tool) => ({
+      name: tool.name,
+      href: `/${tool.id}`,
+    })),
   })),
 ];
 
-/** The menu, shown in a drawer. */
+/** The menu of a phone, shown in a drawer. A large screen has All tools instead. */
 export function Sidebar({ onClose }: { onClose: () => void }) {
   const pathname = usePathname();
 
@@ -78,29 +78,6 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </nav>
-
-      <div className="mt-auto flex flex-col pt-6 text-sm text-gray-600">
-        <Link
-          className="px-4 py-3 hover:underline"
-          href="/terms"
-          onClick={onClose}
-        >
-          Terms of use
-        </Link>
-        <Link
-          className="px-4 py-3 hover:underline"
-          href="/privacy"
-          onClick={onClose}
-        >
-          Privacy policy
-        </Link>
-        <a
-          className="px-4 py-3 hover:underline"
-          href={`mailto:${supportEmail}`}
-        >
-          {supportEmail}
-        </a>
-      </div>
     </div>
   );
 }

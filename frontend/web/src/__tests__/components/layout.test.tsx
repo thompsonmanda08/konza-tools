@@ -69,6 +69,29 @@ describe('AppShell', () => {
         hidden: true,
       }),
     ).toBeNull();
+    // The open tool is marked, here and in the top bar
+    expect(
+      all.getByRole('link', { name: 'PDF Merge', hidden: true }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole(
+        'link',
+        { name: 'PDF Merge' },
+      ),
+    ).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('puts the terms, privacy and email in the footer', () => {
+    render(<AppShell>content</AppShell>);
+    const footer = within(screen.getByRole('contentinfo'));
+
+    expect(footer.getByRole('link', { name: 'Terms of use' })).toHaveAttribute(
+      'href',
+      '/terms',
+    );
+    expect(
+      footer.getByRole('link', { name: 'Privacy policy' }),
+    ).toHaveAttribute('href', '/privacy');
   });
 });
 

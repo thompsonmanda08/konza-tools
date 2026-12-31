@@ -322,6 +322,9 @@
   .top-3\.5 {
     top: calc(var(--spacing) * 3.5);
   }
+  .top-16 {
+    top: calc(var(--spacing) * 16);
+  }
   .top-18 {
     top: calc(var(--spacing) * 18);
   }
@@ -397,6 +400,9 @@
   .mx-auto {
     margin-inline: auto;
   }
+  .-mt-4 {
+    margin-top: calc(var(--spacing) * -4);
+  }
   .mt-0\.5 {
     margin-top: calc(var(--spacing) * 0.5);
   }
@@ -439,17 +445,11 @@
   .mb-0\.5 {
     margin-bottom: calc(var(--spacing) * 0.5);
   }
-  .mb-1 {
-    margin-bottom: var(--spacing);
-  }
   .mb-2 {
     margin-bottom: calc(var(--spacing) * 2);
   }
   .mb-4 {
     margin-bottom: calc(var(--spacing) * 4);
-  }
-  .mb-6 {
-    margin-bottom: calc(var(--spacing) * 6);
   }
   .mb-auto {
     margin-bottom: auto;
@@ -945,6 +945,9 @@
   .gap-x-4 {
     column-gap: calc(var(--spacing) * 4);
   }
+  .gap-x-6 {
+    column-gap: calc(var(--spacing) * 6);
+  }
   .gap-x-8 {
     column-gap: calc(var(--spacing) * 8);
   }
@@ -1237,6 +1240,9 @@
   .px-6 {
     padding-inline: calc(var(--spacing) * 6);
   }
+  .px-8 {
+    padding-inline: calc(var(--spacing) * 8);
+  }
   .py-1\.5 {
     padding-block: calc(var(--spacing) * 1.5);
   }
@@ -1272,9 +1278,6 @@
   }
   .pt-5 {
     padding-top: calc(var(--spacing) * 5);
-  }
-  .pt-6 {
-    padding-top: calc(var(--spacing) * 6);
   }
   .pt-8 {
     padding-top: calc(var(--spacing) * 8);
@@ -1689,6 +1692,9 @@
   .focus-visible\:outline-accent:focus-visible {
     outline-color: var(--accent);
   }
+  .focus-visible\:outline-ring:focus-visible {
+    outline-color: var(--focus);
+  }
   .focus-visible\:outline-none:focus-visible {
     --tw-outline-style: none;
     outline-style: none;
@@ -1754,6 +1760,9 @@
   }
   .aria-pressed\:outline-accent[aria-pressed="true"] {
     outline-color: var(--accent);
+  }
+  .aria-\[current\=page\]\:bg-gray-100[aria-current="page"] {
+    background-color: var(--color-gray-100);
   }
   @media (width >= 40rem) {
     .sm\:not-sr-only {
@@ -1850,6 +1859,9 @@
     .md\:flex {
       display: flex;
     }
+    .md\:hidden {
+      display: none;
+    }
     .md\:h-auto {
       height: auto;
     }
@@ -1938,6 +1950,9 @@
     }
     .lg\:grid-cols-3 {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .lg\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     .lg\:grid-cols-\[1fr_1\.1fr\] {
       grid-template-columns: 1fr 1.1fr;
