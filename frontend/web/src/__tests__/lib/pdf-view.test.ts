@@ -14,6 +14,10 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
     ASSEMBLE: 1024,
   },
   getDocument: vi.fn(),
+  PDFWorker: vi.fn(function (this: { destroyed: boolean; destroy(): void }) {
+    this.destroyed = false;
+    this.destroy = () => (this.destroyed = true);
+  }),
 }));
 
 const file = new Blob(['x']);
@@ -162,5 +166,23 @@ describe('openPdf', () => {
 
     fails(named('InvalidPDFException'));
     await expect(openPdf(file)).rejects.not.toBeInstanceOf(FormProblem);
+  });
+
+  it('opens every PDF in one worker, and a new one after it failed', async () => {
+    const worker = () =>
+      (vi.mocked(pdfjs.getDocument).mock.lastCall![0] as { worker: unknown })
+        .worker;
+
+    fake();
+    await openPdf(file);
+    const first = worker();
+    await openPdf(file);
+    expect(worker()).toBe(first);
+
+    fails(new Error('Setting up fake worker failed'));
+    await expect(openPdf(file)).rejects.toBeInstanceOf(FormProblem);
+    fake();
+    await openPdf(file);
+    expect(worker()).not.toBe(first);
   });
 });

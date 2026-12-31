@@ -1,4 +1,4 @@
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFWorker, RenderTask } from 'pdfjs-dist';
 
 import { type Field, readFields } from '@/lib/pdf-fields';
 import { PasswordNeeded } from '@/lib/pdf-load';
@@ -50,6 +50,9 @@ const viewerProblem = () =>
 /** Folder with the files pdf.js needs for some PDFs. See copy-pdfjs.mjs. */
 export const pdfFiles = (version: string) => `/pdfjs/${version}`;
 
+// One worker for every PDF: each new one downloads and starts pdf.js again
+let shared: PDFWorker | null = null;
+
 export async function openPdf(file: Blob, password?: string): Promise<PdfView> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs').catch(() => {
     throw viewerProblem();
@@ -57,8 +60,10 @@ export async function openPdf(file: Blob, password?: string): Promise<PdfView> {
   const files = pdfFiles(pdfjs.version);
 
   pdfjs.GlobalWorkerOptions.workerSrc = worker.href;
+  if (!shared || shared.destroyed) shared = new pdfjs.PDFWorker();
 
   const task = pdfjs.getDocument({
+    worker: shared,
     data: await file.arrayBuffer(),
     password,
     cMapUrl: `${files}/cmaps/`,
@@ -75,7 +80,12 @@ export async function openPdf(file: Blob, password?: string): Promise<PdfView> {
     if (reason.name === 'PasswordException') {
       throw new PasswordNeeded(password !== undefined);
     }
-    if (/worker/i.test(reason.message)) throw viewerProblem();
+    if (/worker/i.test(reason.message)) {
+      // Start again on the next try, in case the connection is back
+      shared?.destroy();
+      shared = null;
+      throw viewerProblem();
+    }
     throw reason;
   }
 }
