@@ -195,6 +195,10 @@ size, with a button that opens that tool.
 
 ## Screens
 
+The top bar has the logo, then, from 1024px, links to the three tools used most, then "All tools",
+which opens every ready tool in a column for each kind, and the menu. On a phone the menu lists the
+tools under the same kinds.
+
 The home page is the job stage, all tools by kind, one dark panel with our promise, then one line
 naming the tools that are coming. There is one dark panel on a page.
 

@@ -38,13 +38,37 @@ describe('AppShell', () => {
   it('marks the open tool in the menu', async () => {
     render(<AppShell>content</AppShell>);
     await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
-    expect(screen.getByRole('link', { name: 'PDF Merge' })).toHaveAttribute(
+    const menu = within(screen.getByRole('dialog', { name: 'Menu' }));
+
+    expect(menu.getByRole('link', { name: 'PDF Merge' })).toHaveAttribute(
       'aria-current',
       'page',
     );
-    expect(screen.getByRole('link', { name: 'All tools' })).not.toHaveAttribute(
+    expect(menu.getByRole('link', { name: 'All tools' })).not.toHaveAttribute(
       'aria-current',
     );
+    expect(menu.getByRole('heading', { name: 'PDF' })).toBeInTheDocument();
+  });
+
+  it('lists every ready tool under its kind in All tools', () => {
+    render(<AppShell>content</AppShell>);
+    // The button opens the list, as a native popover
+    const button = screen.getByRole('button', { name: 'All tools' });
+    const all = within(
+      document.getElementById(button.getAttribute('popovertarget')!)!,
+    );
+
+    for (const tool of tools.filter(({ status }) => status === 'ready')) {
+      expect(
+        all.getByRole('link', { name: tool.name, hidden: true }),
+      ).toHaveAttribute('href', `/${tool.id}`);
+    }
+    expect(
+      all.queryByRole('link', {
+        name: 'Building Materials Estimator',
+        hidden: true,
+      }),
+    ).toBeNull();
   });
 });
 
