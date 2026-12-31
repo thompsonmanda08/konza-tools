@@ -82,7 +82,17 @@ export const tools: Tool[] = [
     description: 'Fill in a PDF form, and delete or turn pages',
     category: 'pdf',
     status: 'ready',
-    keywords: ['edit', 'fill', 'form', 'text', 'tick', 'rotate', 'delete'],
+    keywords: [
+      'edit',
+      'fill',
+      'form',
+      'text',
+      'bold',
+      'tick',
+      'sign',
+      'rotate',
+      'delete',
+    ],
   },
   {
     id: 'pdf-merge',

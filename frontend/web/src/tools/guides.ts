@@ -141,7 +141,8 @@ export const guides: Record<string, Guide> = {
     how: 'How to fill in a PDF form',
     steps: [
       'Choose a PDF. If it has form fields, tap them and type.',
-      'If it has no fields, add text and ticks and drag them into place.',
+      'If it has no fields, add text and ticks and drag them into place. Tap Text and type on the page.',
+      'Make your text bold, larger or another color with the buttons below the page.',
       'Turn or delete pages, and add your signature.',
       'Save the new PDF and check it.',
     ],
@@ -154,7 +155,7 @@ export const guides: Record<string, Guide> = {
       {
         ask: 'How do I fill in a form with a box for each letter?',
         answer:
-          'Add your text, then use "Space between letters" until each letter sits in its box.',
+          'Add your text and tap More. Then move "Space between letters" until each letter sits in its box.',
       },
       {
         ask: 'Is a deleted page really gone?',

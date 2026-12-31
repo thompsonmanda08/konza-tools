@@ -85,7 +85,7 @@ const fill = async (
   file: Blob,
   values: Record<string, string>,
   removed: number[] = [],
-) => saveChanges(file, { marks: [], ink: 'black', values, turns: {}, removed });
+) => saveChanges(file, { marks: [], values, turns: {}, removed });
 
 const values = (fields: Field[]) =>
   Object.fromEntries(fields.map(({ name, value }) => [name, value]));

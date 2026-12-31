@@ -79,9 +79,12 @@ Built first, in this order. None of these needs a server.
   (see [legal review](legal-review.md)). It puts a drawn or photographed signature on the page; it
   is not a digital signature with a certificate. Pages are shown with `pdfjs-dist`. A locked file
   opens with its password, and the new file gets the same one.
-- **PDF Editor:** the same checks. It fills in form fields, adds text, ticks and signatures, and
-  turns or deletes pages. It does not change words that are already in the PDF. When something is
-  put on top of a field, or a page is deleted, the fields become plain content; the page says so.
+- **PDF Editor:** the same checks, and typing with a phone's keyboard open. It fills in form fields,
+  adds text, ticks and signatures, and turns or deletes pages. Added text can be bold, italic,
+  underlined, serif, aligned and in four colors. Android has no Times font, so serif text may look a
+  little wider while typing there; "See the new PDF" shows the real one. It does not change words
+  that are already in the PDF. When something is put on top of a field, or a page is deleted, the
+  fields become plain content; the page says so.
 
 ## Stage 2: needs the backend
 

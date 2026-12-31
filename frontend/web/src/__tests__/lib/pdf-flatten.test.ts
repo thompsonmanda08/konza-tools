@@ -32,7 +32,7 @@ const save = async (pdf: PDFDocument, changes: Partial<Changes>) => {
 
   return saveChanges(new Blob([bytes as BlobPart]), {
     marks: [],
-    ink: 'black',
+
     values: {},
     turns: {},
     removed: [],

@@ -222,9 +222,9 @@ payment covers them all.
 - When a payment is approved, a dialog says so with a check mark. Its one button leads to the
   download. Do not add a dialog for news that can stay on the page.
 - A tool with one large thing to work on, such as a PDF page, keeps it on the screen. Its tools are
-  a bar of small buttons that stays at the bottom, and a step that needs room (draw, type, look at
-  the result) opens in `<Dialog>`. A control whose effect must be seen, such as size, stays on the
-  page.
+  a bar of small buttons that stays at the bottom and shows only what fits the selected thing. A
+  step that needs room (draw, look at the result) opens in `<Dialog>`. Typing happens on the page
+  itself. A control whose effect must be seen, such as size or color, stays in the bar.
 - Someone who comes back with an unused payment sees a cyan notice at the top of a paid tool: a
   download icon with the count, and the time left. It shows only what the server has confirmed.
   Never call it a balance or a wallet, because there is no account behind it.
