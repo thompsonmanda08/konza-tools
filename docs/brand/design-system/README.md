@@ -88,7 +88,8 @@ do not add `tracking-*` to a heading.
   `globals.css`, not Tailwind's.
 - Cards have a thin border and no shadow. Only something that floats may have a shadow.
 - A control has a 2px `border-control` outline, so it shows in bright sun.
-- A tool screen is one column, at most 672px wide. The home page is at most 1152px wide.
+- A tool screen starts as one column, at most 672px wide. Once files are chosen it widens to 1152px
+  (`<ToolPage isWide>`). The home page is at most 1152px wide.
 
 ## Motion
 
@@ -154,10 +155,15 @@ never the label.
 `src/components/tools/format-picker.tsx`. Use a row of choices for a few short options. The chosen
 one is ink. Do not hide them in a menu.
 
-### File order list
+### File grid
 
-`src/components/tools/file-order-list.tsx`. For files where the order matters. Buttons move them,
-because dragging is hard on a small phone.
+`src/components/tools/file-grid.tsx`. The chosen files as a grid of small cards: a picture of each
+(`<ImageThumb>` for a photo, `<PdfThumb>` for the first page of a PDF), its name and its size, and a
+button to take it out. Pass `onMove` when the order matters: each card then shows its place, a mouse
+can drag it, and arrow buttons move it on a phone, because dragging is hard there.
+
+Put the grid in `<ToolWorkspace>`, with the choices and the main button in its `panel`. On a phone
+the panel stays at the bottom of the screen. From 1024px it is a 320px column beside the files.
 
 ### Error message
 
@@ -171,8 +177,10 @@ pixels, old and new file size. If the file did not get smaller, it says so.
 
 ### Tool card
 
-`src/components/tools/tool-card.tsx`. A row, not a box: picture, name, what it does. For ready tools
-only. Tools that are not ready go in the "Coming soon" list of the dark panel and are never links.
+`src/components/tools/tool-card.tsx`. Picture, name, what it does. On a phone it is a row; from
+1024px it is a card with the picture on top, on a gray step with no border. For ready tools only.
+Tools that are not ready are named in the "Coming soon" line under the dark panel and are never
+links.
 
 ### Job stage
 
@@ -187,11 +195,19 @@ size, with a button that opens that tool.
 
 ## Screens
 
-The home page is the job stage, all tools by kind, then one dark panel with our promise and what is
-coming. There is one dark panel on a page, and it is the last thing.
+The home page is the job stage, all tools by kind, one dark panel with our promise, then one line
+naming the tools that are coming. There is one dark panel on a page.
 
-Every file tool has the same order: picture and name, file picker, choices, one main button, result,
-download.
+A tool comes in steps, and each step takes the place of the one before, so nobody scrolls past work
+they have done:
+
+1. Picture and name, then only the file picker, or the form.
+2. The files in a `<FileGrid>` beside a panel with the choices and one main button.
+3. The result: the details, the download, a Back button to the files with the same choices, and
+   "Continue with" (`<NextTools>`), which names other tools of the same kind.
+
+Several results get one "Download all" button (`<DownloadAllButton>`), never one button each. One
+payment covers them all.
 
 - Keep the top of a tool small on a phone: the back arrow and the name on one line, then one or two
   short lines. The picture shows from 640px. The work is what people came for.
@@ -208,9 +224,10 @@ download.
   download icon with the count, and the time left. It shows only what the server has confirmed.
   Never call it a balance or a wallet, because there is no account behind it.
 - Say on the tool screen that it is free, or that the price comes before payment.
-- A long form, such as the CV, comes in steps: one card per step, a bar of steps that can each be
-  tapped, and Back and Next under the card. Next names the step it opens. Never put a step behind
-  another one: a user can open any step, and the last step lists them all and says what is missing.
+- A long form, such as the CV or the invoice, comes in steps: one card per step, a bar of steps
+  (`<StepBar>`) that can each be tapped, and Back and Next under the card. Next names the step it
+  opens. Never put a step behind another one: a user can open any step, and the last step lists them
+  all and says what is missing.
 
 ## Words
 

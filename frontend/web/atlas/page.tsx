@@ -1,5 +1,11 @@
 /* The pictures and live parts of the Atlas. build.mjs puts each one under the heading of its name. */
-import { ArrowRight, FileText, Image as ImageIcon, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  FileText,
+  Image as ImageIcon,
+  X,
+} from 'lucide-react';
 import type { CSSProperties, PropsWithChildren, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -9,7 +15,7 @@ import { JobStage } from '@/components/layout/job-stage';
 import { LogoMark, WorkingGear } from '@/components/layout/logo';
 import { DownloadButton } from '@/components/tools/download-button';
 import { ErrorMessage } from '@/components/tools/error-message';
-import { FileOrderList } from '@/components/tools/file-order-list';
+import { FileGrid, ToolWorkspace } from '@/components/tools/file-grid';
 import { FilePicker } from '@/components/tools/file-picker';
 import { FormatPicker } from '@/components/tools/format-picker';
 import { ResultCard } from '@/components/tools/result-card';
@@ -54,6 +60,29 @@ const result = (
       before: 2_779_305,
       blob: file('', 1_140_000),
     }}
+  />
+);
+
+const pdfPreview = (
+  <span className="grid aspect-[3/4] place-items-center rounded-xl bg-white">
+    <FileText aria-hidden className="size-8 text-gray-400" />
+  </span>
+);
+
+const fileGrid = (
+  <FileGrid
+    files={[
+      file('Lease agreement.pdf', 412_000),
+      file('Quotation_for_roofing_materials_December_2026.pdf', 96_500),
+    ].map((one, key) => ({
+      key,
+      file: one,
+      details: `${key + 3} pages`,
+      preview: pdfPreview,
+    }))}
+    label="Chosen PDFs"
+    onMove={ignore}
+    onRemove={ignore}
   />
 );
 
@@ -206,17 +235,7 @@ const specimens = (colors: Color[]): Record<string, ReactNode> => ({
       <FormatPicker value="jpeg" onChange={ignore} />
     </Demo>
   ),
-  'File order list': (
-    <Demo>
-      <FileOrderList
-        files={[
-          file('Lease agreement.pdf', 412_000),
-          file('Quotation_for_roofing_materials_December_2026.pdf', 96_500),
-        ]}
-        onChange={ignore}
-      />
-    </Demo>
-  ),
+  'File grid': <Demo>{fileGrid}</Demo>,
   'Error message': (
     <Demo>
       <ErrorMessage>
@@ -243,6 +262,7 @@ const specimens = (colors: Color[]): Record<string, ReactNode> => ({
       {[
         ['home', 'Home'],
         ['start', 'A tool at the start'],
+        ['work', 'A tool with files chosen'],
         ['result', 'A tool when it is done'],
       ].map(([name, title]) => (
         <figure key={name}>
@@ -265,6 +285,21 @@ const screens = {
       <ImageCompress />
     </AppShell>
   ),
+  work: (
+    <AppShell>
+      <ToolPage isWide id="pdf-merge">
+        <ToolWorkspace
+          panel={
+            <Button className="w-full" end={ArrowRight}>
+              Join into one PDF
+            </Button>
+          }
+        >
+          {fileGrid}
+        </ToolWorkspace>
+      </ToolPage>
+    </AppShell>
+  ),
   result: (
     <AppShell>
       <ToolPage id="image-compress">
@@ -274,6 +309,10 @@ const screens = {
           blob={file('', 0)}
           name="WhatsApp Image 2026-12-18 at 14.05.33_compressed.jpg"
         />
+        <Button className="w-full" variant="outline">
+          <ArrowLeft aria-hidden className="size-5" />
+          Back to your photos
+        </Button>
       </ToolPage>
     </AppShell>
   ),
