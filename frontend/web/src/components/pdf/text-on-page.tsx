@@ -45,6 +45,7 @@ export function TextOnPage({
     lineHeight: LINE_HEIGHT,
     textAlign: align,
     textDecorationLine: underline ? 'underline' : 'none',
+    textDecorationSkipInk: 'none',
     textDecorationThickness: `${UNDERLINE.height}em`,
     textUnderlineOffset: `${UNDERLINE.gap}em`,
     whiteSpace: 'pre',

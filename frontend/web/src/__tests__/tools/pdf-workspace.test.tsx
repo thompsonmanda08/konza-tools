@@ -506,6 +506,31 @@ describe('PDF Editor', () => {
     );
   });
 
+  it('keeps what is typed in sight, also when the keyboard opens', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    for (const act of [
+      () => userEvent.keyboard('a'),
+      () => fireEvent(window, new Event('resize')),
+    ]) {
+      scroll.mockClear();
+      await act();
+      expect(scroll.mock.contexts.at(-1)).toContainElement(textbox());
+    }
+  });
+
+  it('keeps the corner off a mark that is smaller than it', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add tick');
+    expect(screen.getByTestId('resize')).toHaveStyle({ margin: '0px' });
+    for (let i = 0; i < 12; i++) fireEvent.click(button('Larger'));
+    expect(screen.getByTestId('resize')).toHaveStyle({ margin: '-8px' });
+  });
+
   it('sizes a tick by its corner, as one step', async () => {
     await open(PDFEditPage);
     await ready();

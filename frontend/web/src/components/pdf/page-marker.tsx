@@ -198,17 +198,25 @@ export function PageMarker({
     };
   }, [shown, width]);
 
-  // A new mark may be outside the part that is on the screen
+  const chosen = marks.find(({ id }) => id === selected);
+  const letters = chosen?.kind === 'text' ? chosen.size : 0;
+  const words = typing && chosen?.kind === 'text' ? chosen.text : null;
+
+  // A new mark, or the end of a text, may be outside the part on the screen
   useEffect(() => {
     // Not under the finger that is about to drag it
     if (selected === null || !shown || drag.current) return;
-    elements.current
-      .get(selected)
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selected, shown, typing, width]);
+    const reveal = () =>
+      elements.current
+        .get(selected)
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
-  const chosen = marks.find(({ id }) => id === selected);
-  const letters = chosen?.kind === 'text' ? chosen.size : 0;
+    reveal();
+    if (!typing) return;
+    window.addEventListener('resize', reveal); // the keyboard opens
+
+    return () => window.removeEventListener('resize', reveal);
+  }, [selected, shown, typing, words, width]);
 
   useEffect(() => {
     if (typing && shown && letters * scale < READABLE) {
@@ -382,6 +390,9 @@ export function PageMarker({
                 const at = moved?.id === mark.id ? moved : mark;
                 const box = boxOf(at, null, scale);
                 const isSelected = mark.id === selected;
+                const isSmall =
+                  at.kind !== 'text' &&
+                  Math.min(box.width, box.height) * scale < 32;
                 const isTyping = typing && isSelected && at.kind === 'text';
                 const shared = {
                   ref: (element: HTMLElement | null) => {
@@ -401,7 +412,7 @@ export function PageMarker({
                     }),
                   },
                 };
-                const words = at.kind === 'text' && (
+                const text = at.kind === 'text' && (
                   <TextOnPage
                     isTyping={isTyping}
                     mark={at}
@@ -422,12 +433,12 @@ export function PageMarker({
                     <div
                       key={mark.id}
                       {...shared}
-                      className="absolute scroll-mt-20 scroll-mb-48 outline-2 outline-offset-2 outline-accent"
+                      className="absolute scroll-mx-4 scroll-mt-20 scroll-mb-32 outline-2 outline-offset-2 outline-accent"
                       onKeyDown={(event) => {
                         if (event.key === 'Escape') refocus.current = mark.id;
                       }}
                     >
-                      {words}
+                      {text}
                     </div>
                   );
                 }
@@ -477,13 +488,14 @@ export function PageMarker({
                     {at.kind === 'picture' && (
                       <PhotoMark picture={at.picture} />
                     )}
-                    {words}
+                    {text}
                     {isSelected && (
-                      // Mostly outside, so that a small mark can still be moved
+                      // Outside a small mark, which it would cover
                       <span
                         aria-hidden
-                        className="absolute top-full left-full -mt-2 -ml-2 size-11 cursor-nwse-resize"
+                        className="absolute top-full left-full size-11 cursor-nwse-resize"
                         data-testid="resize"
+                        style={{ margin: isSmall ? 0 : -8 }}
                         onPointerDown={(event) => {
                           tap.current = { canType: false };
                           startDrag(mark, event, true);
