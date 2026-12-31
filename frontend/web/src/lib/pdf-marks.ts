@@ -56,6 +56,10 @@ export const inks = {
   green: [0.05, 0.4, 0.15],
 } satisfies Record<string, Color>;
 
+/** For the screen. */
+export const css = (color: Color) =>
+  `rgb(${color.map((part) => part * 255).join(' ')})`;
+
 /** Parts of the size: the line's height, and its distance to the baseline. */
 export const UNDERLINE = { height: 0.05, gap: 0.075 };
 

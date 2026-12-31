@@ -2,8 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, useState } from 'react';
 
-import { PageMarker } from '@/components/pdf/page-marker';
+import { PageMarker, resized } from '@/components/pdf/page-marker';
 import type { Field } from '@/lib/pdf-fields';
+import { plain } from '@/lib/pdf-font';
 import { inks, type Mark, tick } from '@/lib/pdf-marks';
 import type { PdfView } from '@/lib/pdf-view';
 
@@ -51,7 +52,7 @@ beforeEach(() => {
 
 /** Keeps marks, page and choice, as the real screen does. */
 async function show(props: Partial<Props> = {}) {
-  const view = makeView();
+  const view = props.view ?? makeView();
   const onMarks = vi.fn();
   const onValue = vi.fn();
 
@@ -59,6 +60,8 @@ async function show(props: Partial<Props> = {}) {
     const [marks, setMarks] = useState(props.marks ?? [mark]);
     const [page, setPage] = useState(1);
     const [selected, setSelected] = useState<number | null>(null);
+    const [zoom, setZoom] = useState(1);
+    const [typing, setTyping] = useState(false);
 
     return (
       <PageMarker
@@ -73,12 +76,17 @@ async function show(props: Partial<Props> = {}) {
         marks={marks}
         page={page}
         selected={selected}
+        typing={typing}
+        zoom={zoom}
+        onFit={setMarks}
         onMarks={(next, step) => {
           onMarks(next, step);
           setMarks(next);
         }}
         onPage={setPage}
         onSelect={setSelected}
+        onTyping={setTyping}
+        onZoom={setZoom}
       />
     );
   }
@@ -120,7 +128,7 @@ describe('PageMarker', () => {
     });
   });
 
-  it('moves, sizes and removes a mark with the keyboard', async () => {
+  it('moves and removes a mark with the keyboard', async () => {
     const { onMarks } = await show();
     const last = () => onMarks.mock.calls.at(-1)![0];
 
@@ -130,39 +138,73 @@ describe('PageMarker', () => {
     fireEvent.keyDown(button('Tick'), { key: 'ArrowUp', shiftKey: true });
     expect(last()[0]).toMatchObject({ left: 101, top: 90 });
 
-    fireEvent.change(screen.getByLabelText('Size'), {
-      target: { value: '28' },
-    });
-    expect(last()[0].scale).toBe(2);
     await userEvent.click(button('Remove'));
     expect(last()).toEqual([]);
   });
 
-  it('sizes text and pictures', async () => {
-    const { onMarks } = await show({
+  it('sizes each kind of mark, within limits', () => {
+    const page = { width: 300, height: 500 };
+    const words = {
+      ...mark,
+      ...plain,
+      kind: 'text',
+      size: 12,
+    } as unknown as Mark;
+    const picture = {
+      ...mark,
+      kind: 'picture',
+      width: 100,
+      height: 50,
+    } as unknown as Mark;
+
+    expect(resized(words, 13 / 12, page)).toMatchObject({ size: 13 });
+    expect(resized(words, 9, page)).toMatchObject({ size: 48 });
+    expect(resized(words, 0.1, page)).toMatchObject({ size: 6 });
+    expect(resized(picture, 0.6, page)).toMatchObject({
+      width: 60,
+      height: 30,
+    });
+    expect(resized(picture, 9, page)).toMatchObject({
+      width: 300,
+      height: 150,
+    });
+    expect(resized(mark, 0.01, page)).toMatchObject({ scale: 10 / 14 });
+    // A tall one stops at the height of the page
+    expect(
+      resized({ ...picture, width: 50, height: 250 } as Mark, 9, page),
+    ).toMatchObject({ width: 100, height: 500 });
+  });
+
+  it('does not take a shaking finger for a drag', async () => {
+    const { onMarks } = await show();
+
+    drag(button('Tick'), 3, 2);
+    expect(onMarks).not.toHaveBeenCalled();
+  });
+
+  it('does not type after a drag', async () => {
+    const words = { ...mark, ...plain, kind: 'text', text: 'Hi', size: 12 };
+
+    await show({ marks: [{ ...words, spacing: 0 } as Mark] });
+    await userEvent.click(button('Hi'));
+    drag(button('Hi'), 40, 20);
+    fireEvent.click(button('Hi'), { detail: 1 });
+    expect(screen.queryByRole('textbox', { name: 'Text' })).toBeNull();
+  });
+
+  it('shows serif text with letters that Times lacks as plain', async () => {
+    const words = { ...mark, ...plain, kind: 'text', serif: true, size: 12 };
+
+    await show({
       marks: [
-        { ...mark, id: 2, kind: 'text', text: 'Hi', size: 12, spacing: 0 },
-        {
-          ...mark,
-          id: 3,
-          kind: 'picture',
-          picture: new Blob(),
-          width: 100,
-          height: 50,
-        },
+        { ...words, text: 'Lusaka' },
+        { ...words, id: 2, text: 'ŋoma' },
       ] as Mark[],
     });
-    const size = (value: string) =>
-      fireEvent.change(screen.getByLabelText('Size'), { target: { value } });
-
-    await userEvent.click(button('Hi'));
-    size('20');
-    await userEvent.click(button('Picture'));
-    size('60');
-    expect(onMarks.mock.calls.at(-1)![0]).toMatchObject([
-      { size: 20 },
-      { width: 60, height: 30 },
-    ]);
+    expect(screen.getByText('Lusaka')).toHaveStyle({
+      fontFamily: '"Times New Roman", Times, serif',
+    });
+    expect(screen.getByText('ŋoma').style.fontFamily).toContain('Konza PDF');
   });
 
   it('shows each mark in its own color', async () => {
@@ -203,6 +245,18 @@ describe('PageMarker', () => {
     expect(vi.mocked(view.draw).mock.lastCall![3]).toBe(1200);
     await userEvent.click(button('Zoom out'));
     expect(vi.mocked(view.draw).mock.lastCall![3]).toBe(600);
+  });
+
+  it('zooms in as far as a field needs', async () => {
+    const field = { ...fields[0], height: 3 }; // 6 pixels
+
+    const { view } = await show({
+      values: {},
+      view: { ...makeView(), fields: async () => [field] },
+    });
+
+    fireEvent.focus(screen.getByLabelText('Full name'));
+    expect(vi.mocked(view.draw).mock.lastCall![3]).toBe(1800);
   });
 
   it('offers the fields of the form', async () => {

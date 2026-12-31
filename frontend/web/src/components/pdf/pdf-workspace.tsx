@@ -37,9 +37,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { formatDate, today } from '@/lib/dates';
-import { loadFont, plain } from '@/lib/pdf-font';
+import { plain } from '@/lib/pdf-font';
 import {
   type Changes,
   inks,
@@ -244,10 +243,14 @@ function Pages({
     size: Size;
   } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<
-    'sign' | 'text' | 'page' | 'preview' | null
-  >(null);
+  const [dialog, setDialog] = useState<'sign' | 'page' | 'preview' | null>(
+    null,
+  );
   const nextId = useRef(1);
+  const [zoom, setZoom] = useState(1);
+  const [typing, setTyping] = useState(false);
+  /** Typing in a text, with all that is done meanwhile, is one step for Undo. */
+  const typingStep = useRef({ name: '', isNew: false });
   const [signature, setSignature] = useState<Shape | null>(null);
   const photo = useRef<HTMLInputElement>(null);
   const [output, setOutput] = useState<Output | null>(null);
@@ -301,7 +304,10 @@ function Pages({
   };
 
   const change = (next: Partial<Changes>, step?: string) => {
-    history.change({ ...history.value, ...next }, step);
+    history.change(
+      { ...history.value, ...next },
+      typing ? typingStep.current.name : step,
+    );
     touched();
   };
 
@@ -312,6 +318,24 @@ function Pages({
     // Go where the change was, so that it can be seen
     setPage(changedPage(history.value, before) ?? page);
     touched();
+  };
+
+  const startTyping = (isNew: boolean) => {
+    typingStep.current = { name: `typing-${nextId.current++}`, isNew };
+    setTyping(true);
+  };
+
+  const remove = (mark: Mark) => {
+    if (typing && typingStep.current.isNew) history.drop();
+    else change({ marks: marks.filter(({ id }) => id !== mark.id) });
+    setTyping(false);
+    setSelected(null);
+  };
+
+  const handleTyping = (next: boolean) => {
+    if (next) startTyping(false);
+    else if (chosen?.kind === 'text' && !chosen.text.trim()) remove(chosen);
+    else setTyping(false);
   };
 
   const add = (mark: New) => {
@@ -325,25 +349,25 @@ function Pages({
     // A little lower each time, so that one never hides another
     const count = marks.filter((other) => other.page === page).length;
     const id = nextId.current++;
+    const isEmpty = mark.kind === 'text' && !mark.text;
 
-    change({
-      marks: [
-        ...marks,
-        {
-          ...mark,
-          id,
-          page,
-          left: Math.max(0, (size.width - width) / 2),
-          top: size.height * 0.4 + ((count * 14) % (size.height * 0.4)),
-        },
-      ],
-    });
+    if (isEmpty) startTyping(true); // the date needs no typing
+    change(
+      {
+        marks: [
+          ...marks,
+          {
+            ...mark,
+            id,
+            page,
+            left: Math.max(0, (size.width - width) / 2),
+            top: size.height * 0.4 + ((count * 14) % (size.height * 0.4)),
+          },
+        ],
+      },
+      isEmpty ? typingStep.current.name : undefined,
+    );
     setSelected(id);
-    if (mark.kind === 'text') {
-      if (!mark.text) setDialog('text'); // the date needs no typing
-      // Shows the text as it will be saved. Saving says it if this fails
-      loadFont().catch(() => {});
-    }
   };
 
   /** Makes something new small: half the page wide at most, a quarter tall. */
@@ -503,8 +527,11 @@ function Pages({
         pages={pages}
         selected={selected}
         turn={turn}
+        typing={typing}
         values={canEdit ? values : null}
         view={view}
+        zoom={zoom}
+        onFit={(next) => history.replace({ ...history.value, marks: next })}
         onMarks={(next, step) => change({ marks: next }, step)}
         onPage={(next) => {
           setSelected(null);
@@ -512,9 +539,11 @@ function Pages({
         }}
         onSelect={setSelected}
         onSize={(next) => setMeasured({ page, turn, size: next })}
+        onTyping={handleTyping}
         onValue={(name, value) =>
           change({ values: { ...values, [name]: value } }, `field-${name}`)
         }
+        onZoom={setZoom}
       />
 
       {chosen?.kind === 'text' && canEdit && (
@@ -534,24 +563,14 @@ function Pages({
           />
         </label>
       )}
-      {chosen && (chosen.kind === 'text' || pages.length > 1) && (
+      {chosen && pages.length > 1 && (
         <fieldset
           className="flex flex-wrap gap-2 *:flex-auto *:px-4"
           disabled={isWorking || !size}
         >
-          {chosen.kind === 'text' && (
-            <Button variant="outline" onClick={() => setDialog('text')}>
-              <Type aria-hidden /> Change text
-            </Button>
-          )}
-          {pages.length > 1 && (
-            <Button
-              variant="outline"
-              onClick={() => void putEverywhere(chosen)}
-            >
-              <Copy aria-hidden /> Put on every page
-            </Button>
-          )}
+          <Button variant="outline" onClick={() => void putEverywhere(chosen)}>
+            <Copy aria-hidden /> Put on every page
+          </Button>
         </fieldset>
       )}
       {error && <ErrorMessage>{error}</ErrorMessage>}
@@ -652,6 +671,10 @@ function Pages({
         className="w-full"
         isDisabled={!hasChanges || isWorking}
         onClick={handleSave}
+        // Before the click, because typing may leave the focus where it is
+        onPointerDown={() => {
+          if (typing) (document.activeElement as HTMLElement | null)?.blur();
+        }}
       >
         {isWorking ? <Working /> : save}
       </Button>
@@ -684,26 +707,6 @@ function Pages({
               <ImageIcon aria-hidden /> Use a photo
             </Button>
           </div>
-        </Dialog>
-      )}
-      {dialog === 'text' && chosen?.kind === 'text' && (
-        // At the top of a phone, clear of its keyboard
-        <Dialog
-          className="mt-2 mb-auto rounded-4xl sm:mt-auto"
-          title="Your text"
-          onClose={closeDialog}
-        >
-          <Textarea
-            label="Text"
-            name="mark-text"
-            value={chosen.text}
-            onChange={(event) =>
-              changeText({ text: event.target.value }, 'text')
-            }
-          />
-          <Button className="w-full" onClick={closeDialog}>
-            Done
-          </Button>
         </Dialog>
       )}
       {dialog === 'page' && (

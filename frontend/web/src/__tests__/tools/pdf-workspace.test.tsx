@@ -65,6 +65,8 @@ const button = (name: string) => screen.getByRole('button', { name });
 const click = async (name: string) =>
   userEvent.click(await screen.findByRole('button', { name }));
 
+const textbox = () => screen.queryByRole('textbox', { name: 'Text' });
+
 /** What was last handed over to be written. */
 const written = () => vi.mocked(saveChanges).mock.lastCall![1] as Changes;
 
@@ -369,14 +371,14 @@ describe('PDF Editor', () => {
     const text = screen.getByRole('textbox', { name: 'Text' });
 
     expect(text).toHaveFocus();
-    await userEvent.type(text, 'Plot 5{Enter}Lusaka');
-    await click('Done');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.type(text, 'Plot 5{Enter}Lusaka{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Text' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Space between letters'), {
       target: { value: '4' },
     });
     await click('Add tick');
     await click('Add text'); // left empty
-    await click('Close');
     await userEvent.type(screen.getByLabelText('Full name'), 'Mwila');
     await click('Save PDF');
     await screen.findByText(/is ready/);
@@ -393,6 +395,115 @@ describe('PDF Editor', () => {
     // A whole field at once, not one letter
     await click('Undo');
     expect(screen.getByLabelText('Full name')).toHaveValue('');
+  });
+
+  it('forgets a new text that stays empty', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    await userEvent.keyboard('{Escape}');
+    expect(textbox()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Empty text' })).toBeNull();
+    expect(button('Undo')).toBeDisabled();
+
+    await click('Add text');
+    await userEvent.keyboard('Ab{Backspace}{Backspace}{Escape}');
+    expect(button('Undo')).toBeDisabled();
+  });
+
+  it('types in a text at the second tap', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    await userEvent.keyboard('Plot 5');
+    await userEvent.click(document.querySelector('canvas')!);
+    expect(textbox()).toBeNull();
+
+    await click('Plot 5');
+    expect(textbox()).toBeNull();
+    await click('Plot 5');
+    expect(textbox()).toHaveFocus();
+    expect(textbox()).toHaveValue('Plot 5');
+
+    // What was emptied is gone, and comes back with its words
+    await userEvent.clear(textbox()!);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('button', { name: 'Empty text' })).toBeNull();
+    await click('Undo');
+    expect(button('Plot 5')).toBeVisible();
+
+    button('Plot 5').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(textbox()).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(button('Plot 5')).toHaveFocus();
+  });
+
+  it('ends typing when another mark is touched', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    await userEvent.keyboard('One');
+    await userEvent.click(document.querySelector('canvas')!);
+    await click('Add text');
+    // Not the finger's other events: a phone may leave the focus where it was
+    fireEvent.pointerDown(button('One'), { pointerId: 1 });
+    expect(textbox()).toBeNull();
+    expect(button('One')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Empty text' })).toBeNull();
+  });
+
+  it('moves a text that grew past the edge back onto the page', async () => {
+    // 400 points, because the page is zoomed to 1.5 for typing
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    await userEvent.keyboard('A long line');
+    await click('Save PDF');
+    await waitFor(() => expect(saveChanges).toHaveBeenCalled());
+    expect(written().marks).toMatchObject([{ left: 200 }]);
+    await click('Undo');
+    expect(button('Undo')).toBeDisabled();
+  });
+
+  it('zooms in as far as typing needs', async () => {
+    const view = fakeView({
+      size: vi.fn(async () => ({ width: 2400, height: 3200 })),
+    });
+
+    vi.mocked(openPdf).mockResolvedValue(view);
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    await waitFor(() =>
+      expect(vi.mocked(view.draw).mock.lastCall![3]).toBe(2400),
+    );
+  });
+
+  it('sizes a tick by its corner, as one step', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add tick');
+    const handle = screen.getByTestId('resize');
+
+    for (const [name, clientX] of [
+      ['pointerDown', 10],
+      ['pointerMove', 17],
+      ['pointerMove', 24],
+      ['pointerUp', 24],
+    ] as const) {
+      fireEvent[name](handle, { clientX, clientY: 10, pointerId: 1 });
+    }
+    await click('Save PDF');
+    await waitFor(() => expect(saveChanges).toHaveBeenCalled());
+    expect(written().marks).toMatchObject([{ scale: 2 }]);
+    await screen.findByText(/is ready/);
+
+    await click('Undo');
+    await click('Save PDF');
+    await waitFor(() => expect(saveChanges).toHaveBeenCalledTimes(2));
+    expect(written().marks).toMatchObject([{ scale: 1 }]);
   });
 
   it('turns and deletes pages, and brings them back', async () => {

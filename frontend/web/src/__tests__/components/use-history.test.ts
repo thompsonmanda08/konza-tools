@@ -77,6 +77,18 @@ describe('useHistory', () => {
     expect(history.now()).toMatchObject({ value: 1, canRedo: false });
   });
 
+  it('puts something right without a step', () => {
+    const { result } = renderHook(() => useHistory(0));
+
+    act(() => result.current.change(1));
+    act(() => result.current.change(2));
+    act(() => void result.current.undo());
+    act(() => result.current.replace(1.5));
+    expect(result.current).toMatchObject({ value: 1.5, canRedo: true });
+    act(() => void result.current.undo());
+    expect(result.current.value).toBe(0);
+  });
+
   it('does nothing when there is nothing to undo or redo', () => {
     const history = start();
 

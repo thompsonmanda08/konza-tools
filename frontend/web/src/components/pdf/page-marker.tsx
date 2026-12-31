@@ -17,24 +17,24 @@ import {
 } from 'react';
 
 import { PageField } from '@/components/pdf/page-field';
+import { TextOnPage } from '@/components/pdf/text-on-page';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { PhotoMark } from '@/components/pdf/photo-mark';
 import { Button } from '@/components/ui/button';
 import type { Field } from '@/lib/pdf-fields';
-import { faceFor, fontStyle } from '@/lib/pdf-font';
-import {
-  type Changes,
-  type Color,
-  LINE_HEIGHT,
-  type Mark,
-  tick,
-} from '@/lib/pdf-marks';
+import { type Changes, css, type Mark, tick } from '@/lib/pdf-marks';
 import type { PdfView, Size } from '@/lib/pdf-view';
 
 const MIN_TAP = 44;
 
-const css = (color: Color) =>
-  `rgb(${color.map((part) => part * 255).join(' ')})`;
+/** Pixels. Smaller letters are hard to read, and an iPhone zooms in by itself. */
+const READABLE = 16;
+/** Pixels that a finger may shake. */
+const SLOP = 4;
+
+/** The least zoom that makes this height readable. */
+const zoomFor = (height: number) =>
+  [1, 1.5, 2, 3].find((zoom) => height * zoom >= READABLE) ?? 4;
 
 const nameOf = (mark: Mark) => {
   if (mark.kind === 'picture') return 'Picture';
@@ -59,8 +59,22 @@ const boxOf = (mark: Mark, element: HTMLElement | null, scale: number) => {
   };
 };
 
-const between = (value: number, max: number) =>
-  Math.max(0, Math.min(value, max));
+const between = (value: number, max: number, min = 0) =>
+  Math.max(min, Math.min(value, max));
+
+/** A mark that is so many times as large, within limits. */
+export function resized(mark: Mark, by: number, page: Size): Mark {
+  if (mark.kind === 'text') {
+    return { ...mark, size: between(Math.round(mark.size * by), 48, 6) };
+  }
+  const { width, height } = boxOf(mark, null, 1);
+  const most = Math.min(page.width / width, page.height / height);
+  const times = between(by, most, Math.min(10 / width, most));
+
+  return mark.kind === 'shape'
+    ? { ...mark, scale: mark.scale * times }
+    : { ...mark, width: width * times, height: height * times };
+}
 
 /** One page of a PDF, with marks to move and fields to fill in. */
 export function PageMarker({
@@ -71,11 +85,16 @@ export function PageMarker({
   marks,
   selected,
   values,
+  zoom,
+  typing,
   disabled,
   onPage,
   onSize,
   onSelect,
   onMarks,
+  onFit,
+  onZoom,
+  onTyping,
   onValue,
 }: {
   view: PdfView;
@@ -88,23 +107,39 @@ export function PageMarker({
   selected: number | null;
   /** Null when the form's own fields are not offered. */
   values: Changes['values'] | null;
+  zoom: number;
+  /** The selected text is being typed. */
+  typing: boolean;
   disabled: boolean;
   onPage: (page: number) => void;
   onSize: (size: Size) => void;
   onSelect: (id: number | null) => void;
   /** Changes with the same `step` in a row are one change for Undo. */
   onMarks: (marks: Mark[], step?: string) => void;
+  /** A text went over the edge and was moved back. No change for Undo. */
+  onFit: (marks: Mark[]) => void;
+  onZoom: (zoom: number) => void;
+  onTyping: (typing: boolean) => void;
   onValue: (name: string, value: string) => void;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const buttons = useRef(new Map<number, HTMLButtonElement>());
-  const drag = useRef<{ x: number; y: number; left: number; top: number }>(
-    null,
-  );
+  const elements = useRef(new Map<number, HTMLElement>());
+  const drag = useRef<{
+    x: number;
+    y: number;
+    mark: Mark;
+    /** Its size at the start. */
+    box: Size;
+    isResizing: boolean;
+    hasMoved: boolean;
+  }>(null);
+  /** Set while a finger or mouse taps, and not for the keyboard. */
+  const tap = useRef<{ canType: boolean }>(null);
+  /** The mark that gets the focus back after typing. */
+  const refocus = useRef<number>(null);
   const [moved, setMoved] = useState<Mark | null>(null);
   const [room, setRoom] = useState(0);
-  const [isZoomed, setIsZoomed] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<{
     view: PdfView;
@@ -152,7 +187,7 @@ export function PageMarker({
     open?.view === view && open.page === page && open.turn === turn
       ? open
       : null;
-  const width = isZoomed ? room * 2 : room;
+  const width = room * zoom;
   const scale = shown ? width / shown.size.width : 1;
 
   useEffect(() => {
@@ -172,16 +207,52 @@ export function PageMarker({
   useEffect(() => {
     // Not under the finger that is about to drag it
     if (selected === null || !shown || drag.current) return;
-    buttons.current
+    elements.current
       .get(selected)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selected, shown]);
+  }, [selected, shown, typing, width]);
 
   const chosen = marks.find(({ id }) => id === selected);
+  const letters = chosen?.kind === 'text' ? chosen.size : 0;
+
+  useEffect(() => {
+    if (typing && shown && letters * scale < READABLE) {
+      onZoom(zoomFor((letters * scale) / zoom));
+    }
+  }, [typing, shown, letters, room]);
+
+  // Only the browser knows how wide a text is
+  useLayoutEffect(() => {
+    if (!shown || disabled || drag.current) return;
+    const { size } = shown;
+    const fitting = marks.map((mark) => {
+      const element = elements.current.get(mark.id);
+
+      if (
+        mark.kind !== 'text' ||
+        mark.page !== page ||
+        !element ||
+        (typing && mark.id === selected)
+      ) {
+        return mark;
+      }
+      const box = boxOf(mark, element, scale);
+      const left = between(mark.left, size.width - box.width);
+      const top = between(mark.top, size.height - box.height);
+
+      // The browser rounds, so a little less than two points is no difference
+      return mark.left - left < 2 && mark.top - top < 2
+        ? mark
+        : { ...mark, left, top };
+    });
+
+    if (fitting.some((mark, index) => mark !== marks[index])) onFit(fitting);
+  }, [marks, typing, shown, scale, disabled]);
+
   const place = pages.indexOf(page);
 
   const change = (next: Mark, step?: string) => {
-    const element = buttons.current.get(next.id) ?? null;
+    const element = elements.current.get(next.id) ?? null;
     const box = boxOf(next, element, scale);
     const { size } = shown!;
 
@@ -199,22 +270,50 @@ export function PageMarker({
     );
   };
 
-  const handleMove = (mark: Mark, event: PointerEvent<HTMLButtonElement>) => {
+  const handleMove = (mark: Mark, event: PointerEvent<HTMLElement>) => {
     if (!drag.current) return;
-    const { x, y, left, top } = drag.current;
+    const { x, y, mark: start, isResizing } = drag.current;
+    const [right, down] = [event.clientX - x, event.clientY - y];
+
+    if (!drag.current.hasMoved && Math.hypot(right, down) < SLOP) return;
+    drag.current.hasMoved = true;
+    if (tap.current) tap.current.canType = false;
+    if (isResizing) {
+      const box = drag.current.box;
+      // Along the longer side, where a finger is more exact
+      const by =
+        box.width >= box.height
+          ? right / scale / box.width
+          : down / scale / box.height;
+
+      setMoved(resized(start, Math.max(0, 1 + by), shown!.size));
+
+      return;
+    }
     const box = boxOf(mark, event.currentTarget, scale);
 
     setMoved({
-      ...mark,
-      left: between(
-        left + (event.clientX - x) / scale,
-        shown!.size.width - box.width,
-      ),
-      top: between(
-        top + (event.clientY - y) / scale,
-        shown!.size.height - box.height,
-      ),
+      ...start,
+      left: between(start.left + right / scale, shown!.size.width - box.width),
+      top: between(start.top + down / scale, shown!.size.height - box.height),
     });
+  };
+
+  const startDrag = (
+    mark: Mark,
+    event: PointerEvent<HTMLElement>,
+    isResizing = false,
+  ) => {
+    if (drag.current) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    drag.current = {
+      x: event.clientX,
+      y: event.clientY,
+      mark,
+      box: boxOf(mark, elements.current.get(mark.id)!, scale),
+      isResizing,
+      hasMoved: false,
+    };
   };
 
   const handleDrop = () => {
@@ -242,18 +341,9 @@ export function PageMarker({
     );
   };
 
-  /** The slider: letter height for text, width for the rest. */
-  const resize = (mark: Mark, to: number) => {
-    const step = `size-${mark.id}`;
-
-    if (mark.kind === 'text') change({ ...mark, size: to }, step);
-    else if (mark.kind === 'shape') {
-      change({ ...mark, scale: to / mark.shape.width }, step);
-    } else {
-      const height = (to * mark.height) / mark.width;
-
-      change({ ...mark, width: to, height }, step);
-    }
+  /** A tap on the page does not always take the focus away on a phone. */
+  const stopTyping = () => {
+    if (typing) (document.activeElement as HTMLElement | null)?.blur();
   };
 
   return (
@@ -276,7 +366,10 @@ export function PageMarker({
             aria-hidden
             className="size-full"
             hidden={!shown}
-            onClick={() => onSelect(null)}
+            onClick={() => {
+              stopTyping();
+              onSelect(null);
+            }}
           />
           {shown?.fields.map((field, index) => (
             <PageField
@@ -288,7 +381,9 @@ export function PageMarker({
               onChange={(value) => onValue(field.name, value)}
               onFocus={() => {
                 // Too small to read what is typed
-                if (field.height * scale < 16) setIsZoomed(true);
+                if (field.height * scale < READABLE) {
+                  onZoom(zoomFor((field.height * scale) / zoom));
+                }
               }}
             />
           ))}
@@ -298,38 +393,80 @@ export function PageMarker({
               .map((mark) => {
                 const at = moved?.id === mark.id ? moved : mark;
                 const box = boxOf(at, null, scale);
-                const isText = at.kind === 'text';
+                const isSelected = mark.id === selected;
+                const isTyping = typing && isSelected && at.kind === 'text';
+                const shared = {
+                  ref: (element: HTMLElement | null) => {
+                    if (!element) return void elements.current.delete(mark.id);
+                    elements.current.set(mark.id, element);
+                    if (refocus.current === mark.id && !isTyping) {
+                      refocus.current = null;
+                      element.focus();
+                    }
+                  },
+                  style: {
+                    left: at.left * scale,
+                    top: at.top * scale,
+                    ...(at.kind !== 'text' && {
+                      width: box.width * scale,
+                      height: box.height * scale,
+                    }),
+                  },
+                };
+                const words = at.kind === 'text' && (
+                  <TextOnPage
+                    isTyping={isTyping}
+                    mark={at}
+                    scale={scale}
+                    onEnd={() => onTyping(false)}
+                    onText={(text) =>
+                      onMarks(
+                        marks.map((other) =>
+                          other.id === mark.id ? { ...at, text } : other,
+                        ),
+                      )
+                    }
+                  />
+                );
+
+                if (isTyping) {
+                  return (
+                    <div
+                      key={mark.id}
+                      {...shared}
+                      className="absolute scroll-mt-20 scroll-mb-40 outline-2 outline-offset-2 outline-accent"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') refocus.current = mark.id;
+                      }}
+                    >
+                      {words}
+                    </div>
+                  );
+                }
 
                 return (
                   <button
                     key={mark.id}
-                    ref={(element) => {
-                      if (element) buttons.current.set(mark.id, element);
-                      else buttons.current.delete(mark.id);
-                    }}
+                    {...shared}
                     aria-label={nameOf(mark)}
-                    aria-pressed={mark.id === selected}
+                    aria-pressed={isSelected}
                     className="absolute scroll-mt-20 scroll-mb-40 touch-none outline-2 outline-offset-2 outline-transparent outline-dashed select-none focus-visible:outline-accent aria-pressed:outline-accent"
                     disabled={disabled}
-                    style={{
-                      left: at.left * scale,
-                      top: at.top * scale,
-                      width: isText ? undefined : box.width * scale,
-                      height: isText ? undefined : box.height * scale,
-                    }}
                     type="button"
-                    onClick={() => onSelect(mark.id)}
+                    onClick={() => {
+                      const canType = tap.current?.canType ?? true;
+
+                      tap.current = null;
+                      onSelect(mark.id);
+                      if (mark.kind === 'text' && canType) onTyping(true);
+                    }}
                     onKeyDown={(event) => handleKey(mark, event)}
                     onLostPointerCapture={handleDrop}
                     onPointerDown={(event) => {
                       if (drag.current) return;
-                      event.currentTarget.setPointerCapture?.(event.pointerId);
-                      drag.current = {
-                        x: event.clientX,
-                        y: event.clientY,
-                        left: mark.left,
-                        top: mark.top,
-                      };
+                      tap.current = { canType: isSelected };
+                      stopTyping();
+                      startDrag(mark, event);
                       onSelect(mark.id);
                     }}
                     onPointerMove={(event) => handleMove(mark, event)}
@@ -352,22 +489,19 @@ export function PageMarker({
                     {at.kind === 'picture' && (
                       <PhotoMark picture={at.picture} />
                     )}
-                    {at.kind === 'text' && (
+                    {words}
+                    {isSelected && (
+                      // Mostly outside, so that a small mark can still be moved
                       <span
-                        className="block text-left whitespace-pre"
-                        style={{
-                          ...fontStyle(faceFor(at.text, at)),
-                          color: css(at.color),
-                          fontSize: at.size * scale,
-                          letterSpacing: at.spacing * scale,
-                          lineHeight: LINE_HEIGHT,
-                          opacity: at.text ? 1 : 0.5,
-                          // The PDF's baseline is a little lower than the browser's
-                          position: 'relative',
-                          top: '0.054em',
+                        aria-hidden
+                        className="absolute top-full left-full -mt-2 -ml-2 size-11 cursor-nwse-resize"
+                        data-testid="resize"
+                        onPointerDown={(event) => {
+                          tap.current = { canType: false };
+                          startDrag(mark, event, true);
                         }}
                       >
-                        {at.text || 'Your text'}
+                        <span className="block size-4 rounded-full border-2 border-white bg-accent" />
                       </span>
                     )}
                   </button>
@@ -417,33 +551,17 @@ export function PageMarker({
           <ChevronRight aria-hidden />
         </Button>
         <Button
-          aria-label={isZoomed ? 'Zoom out' : 'Zoom in'}
+          aria-label={zoom > 1 ? 'Zoom out' : 'Zoom in'}
           className="min-w-11 px-3"
           variant="outline"
-          onClick={() => setIsZoomed(!isZoomed)}
+          onClick={() => onZoom(zoom > 1 ? 1 : 2)}
         >
-          {isZoomed ? <ZoomOut aria-hidden /> : <ZoomIn aria-hidden />}
+          {zoom > 1 ? <ZoomOut aria-hidden /> : <ZoomIn aria-hidden />}
         </Button>
       </div>
 
       {chosen && chosen.page === page && shown && (
         <div className="flex items-center gap-3">
-          <label className="flex min-h-11 flex-1 items-center gap-3 text-sm font-medium">
-            Size
-            <input
-              className="min-w-0 flex-1 accent-gray-900"
-              disabled={disabled}
-              max={chosen.kind === 'text' ? 48 : Math.floor(shown.size.width)}
-              min={chosen.kind === 'text' ? 6 : 10}
-              type="range"
-              value={
-                chosen.kind === 'text'
-                  ? chosen.size
-                  : boxOf(chosen, null, 1).width
-              }
-              onChange={(event) => resize(chosen, Number(event.target.value))}
-            />
-          </label>
           <Button
             isDisabled={disabled}
             variant="outline"

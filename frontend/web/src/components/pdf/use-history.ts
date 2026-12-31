@@ -43,6 +43,8 @@ export function useHistory<T>(start: T) {
         future: [],
         step,
       }),
+    /** Puts the value right. This is no step for Undo. */
+    replace: (next: T) => setHistory({ ...history, value: next }),
     /** Gives the value that is current afterwards. */
     undo,
     redo,
