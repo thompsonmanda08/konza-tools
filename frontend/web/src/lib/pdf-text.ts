@@ -3,6 +3,13 @@ import type { PDFFont } from '@cantoo/pdf-lib';
 /** Something the user can put right. Its message is shown as it is. */
 export class FormProblem extends Error {}
 
+/** For a part of our own code that did not arrive. */
+export const notLoaded = () => {
+  throw new FormProblem(
+    'Could not load what is needed to save. Check your connection and try again.',
+  );
+};
+
 /** Drops invisible characters that come with pasted text. Keeps every space. */
 export const printable = (text: string) =>
   text

@@ -131,8 +131,11 @@ export function PageMarker({
   }>(null);
   /** Set while a finger or mouse taps, and not for the keyboard. */
   const tap = useRef<{ canType: boolean }>(null);
+  const wasTyping = useRef(false);
   /** The mark that gets the focus back after typing. */
   const refocus = useRef<number>(null);
+  /** Goes up when texts have to be measured again. */
+  const [measured, setMeasured] = useState(0);
   const [moved, setMoved] = useState<Mark | null>(null);
   const [room, setRoom] = useState(0);
   const [error, setError] = useState('');
@@ -204,6 +207,11 @@ export function PageMarker({
 
   // A new mark, or the end of a text, may be outside the part on the screen
   useEffect(() => {
+    const hasEnded = wasTyping.current && !typing;
+
+    wasTyping.current = typing;
+    // The user may be on the way to something else
+    if (hasEnded) return;
     // Not under the finger that is about to drag it
     if (selected === null || !shown || drag.current) return;
     const reveal = () =>
@@ -250,7 +258,7 @@ export function PageMarker({
     });
 
     if (fitting.some((mark, index) => mark !== marks[index])) onFit(fitting);
-  }, [marks, typing, shown, scale, disabled]);
+  }, [marks, typing, shown, scale, disabled, measured]);
 
   const change = (next: Mark, step?: string) => {
     const element = elements.current.get(next.id) ?? null;
@@ -318,8 +326,10 @@ export function PageMarker({
   };
 
   const handleDrop = () => {
+    if (!drag.current) return;
     if (moved) change(moved);
     drag.current = null;
+    setMeasured((count) => count + 1); // not done during the drag
     setMoved(null);
   };
 
@@ -418,6 +428,7 @@ export function PageMarker({
                     mark={at}
                     scale={scale}
                     onEnd={() => onTyping(false)}
+                    onFont={() => setMeasured((count) => count + 1)}
                     onText={(text) =>
                       onMarks(
                         marks.map((other) =>
@@ -435,7 +446,11 @@ export function PageMarker({
                       {...shared}
                       className="absolute scroll-mx-4 scroll-mt-20 scroll-mb-32 outline-2 outline-offset-2 outline-accent"
                       onKeyDown={(event) => {
-                        if (event.key === 'Escape') refocus.current = mark.id;
+                        if (
+                          event.key === 'Escape' &&
+                          !event.nativeEvent.isComposing
+                        )
+                          refocus.current = mark.id;
                       }}
                     >
                       {text}

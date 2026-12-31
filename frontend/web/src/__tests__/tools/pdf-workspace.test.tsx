@@ -11,6 +11,7 @@ import PDFEditPage from '@/app/(tools)/pdf-edit/page';
 import PDFSignPage from '@/app/(tools)/pdf-sign/page';
 import { downloadBlob } from '@/lib/files';
 import type { Field } from '@/lib/pdf-fields';
+import { loadFont } from '@/lib/pdf-font';
 import { type Changes, inks, saveChanges } from '@/lib/pdf-marks';
 import { readPicture } from '@/lib/pdf-picture';
 import { FormProblem } from '@/lib/pdf-text';
@@ -484,12 +485,89 @@ describe('PDF Editor', () => {
     await open(PDFEditPage);
     await ready();
     await click('Add text');
-    await userEvent.keyboard('A long line');
+    await userEvent.keyboard('A long line{Escape}');
     await click('Save PDF');
     await waitFor(() => expect(saveChanges).toHaveBeenCalled());
     expect(written().marks).toMatchObject([{ left: 200 }]);
     await click('Undo');
     expect(button('Undo')).toBeDisabled();
+  });
+
+  it('saves at one tap while typing', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await addText('Paid');
+    const save = button('Save PDF');
+
+    // Nothing may move before the click, or it lands on another button
+    fireEvent.pointerDown(save);
+    expect(fireEvent.mouseDown(save)).toBe(false);
+    expect(textbox()).toHaveFocus();
+    fireEvent.click(save);
+    expect(textbox()).toBeNull();
+    await screen.findByText(/is ready/);
+    expect(written().marks).toMatchObject([{ text: 'Paid' }]);
+  });
+
+  it('does not scroll back to a text when typing ends', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await addText('Paid');
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    await userEvent.keyboard('{Escape}');
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it('measures again after a tap on another mark, and a late font', async () => {
+    let wide = 10;
+    let finish = (_: ArrayBuffer) => {};
+
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(
+      () => wide,
+    );
+    await open(PDFEditPage);
+    await ready();
+    await click('Add tick');
+    await click('Done');
+    await addText('A long line');
+    wide = 600; // 400 points
+    fireEvent.pointerDown(button('Tick'), { pointerId: 1 });
+    fireEvent.pointerUp(button('Tick'), { pointerId: 1 });
+    expect((await saved())[1]).toMatchObject({ left: 200 });
+
+    await click('A long line');
+    vi.mocked(loadFont).mockReturnValueOnce(
+      new Promise((resolve) => (finish = resolve)),
+    );
+    await click('Bold');
+    wide = 750; // 500 points
+    finish(new ArrayBuffer(0));
+    await waitFor(async () =>
+      expect((await saved())[1]).toMatchObject({ left: 100 }),
+    );
+  });
+
+  it('keeps Escape for the keyboard of another language', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    fireEvent.keyDown(textbox()!, { key: 'Escape', isComposing: true });
+    expect(textbox()).toHaveFocus();
+  });
+
+  it('keeps the focus in the tools after Done and Delete', async () => {
+    await open(PDFEditPage);
+    await ready();
+    const tools = screen.getByRole('group', { name: 'Tools' });
+
+    await addText('Paid');
+    await click('Done');
+    expect(tools).toHaveFocus();
+    expect(button('Paid')).toBeVisible();
+    await click('Paid');
+    await click('Delete');
+    expect(tools).toHaveFocus();
   });
 
   it('zooms in as far as typing needs', async () => {

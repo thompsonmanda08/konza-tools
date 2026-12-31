@@ -228,6 +228,8 @@ function Pages({
   const [ink, setInk] = useState<Color>(inks.black);
   const [signature, setSignature] = useState<Shape | null>(null);
   const photo = useRef<HTMLInputElement>(null);
+  /** Takes the focus when the button that had it goes away. */
+  const tools = useRef<HTMLFieldSetElement>(null);
   const [output, setOutput] = useState<Output | null>(null);
   const [error, setError] = useState('');
   const [isWorking, setIsWorking] = useState(false);
@@ -435,6 +437,7 @@ function Pages({
   };
 
   const handleSave = async () => {
+    handleTyping(false);
     setOutput(null);
     setError('');
     setSelected(null);
@@ -555,7 +558,13 @@ function Pages({
             onZoom={setZoom}
           />
         )}
-        <fieldset aria-label="Tools" disabled={isWorking || !size}>
+        <fieldset
+          ref={tools}
+          aria-label="Tools"
+          className="outline-hidden"
+          disabled={isWorking || !size}
+          tabIndex={-1}
+        >
           {chosen && size ? (
             <MarkTools
               key={chosen.id}
@@ -563,10 +572,14 @@ function Pages({
               page={size}
               typing={typing}
               onChange={changeMark}
-              onDelete={() => remove(chosen)}
+              onDelete={() => {
+                remove(chosen);
+                tools.current!.focus({ preventScroll: true });
+              }}
               onDone={() => {
                 handleTyping(false);
                 setSelected(null);
+                tools.current!.focus({ preventScroll: true });
               }}
               onMore={() => {
                 handleTyping(false);
@@ -613,8 +626,8 @@ function Pages({
         className="w-full"
         isDisabled={!hasChanges || isWorking}
         onClick={handleSave}
-        // Before the click, because typing may leave the focus where it is
-        onPointerDown={() => handleTyping(false)}
+        // Typing ends with the click. Sooner, the page would move under the finger
+        onMouseDown={(event) => typing && event.preventDefault()}
       >
         {isWorking ? <Working /> : save}
       </Button>

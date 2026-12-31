@@ -10,6 +10,7 @@ export function TextOnPage({
   mark,
   scale,
   isTyping,
+  onFont,
   onText,
   onEnd,
 }: {
@@ -17,6 +18,8 @@ export function TextOnPage({
   /** Pixels for each point. */
   scale: number;
   isTyping: boolean;
+  /** Its font has arrived, so its width may differ. */
+  onFont: () => void;
   onText: (text: string) => void;
   /** Escape was pressed, or the focus went elsewhere. */
   onEnd: () => void;
@@ -28,7 +31,10 @@ export function TextOnPage({
 
   useEffect(() => {
     // Shows the text as it will be saved. Saving says it if this fails
-    if (!serif) loadFont({ serif, bold, italic }).catch(() => {});
+    if (serif) return;
+    loadFont({ serif, bold, italic })
+      .then(() => document.fonts?.ready)
+      .then(onFont, () => {});
   }, [serif, bold, italic]);
 
   useEffect(() => {
@@ -88,7 +94,10 @@ export function TextOnPage({
           }}
           onChange={(event) => onText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') onEnd();
+            // Or Escape was for a word that a keyboard is still making
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+              onEnd();
+            }
           }}
         />
       )}

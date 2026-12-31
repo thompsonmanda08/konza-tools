@@ -325,6 +325,30 @@ describe('saveChanges', () => {
     },
   );
 
+  it.each([0, 90])('keeps a text on the page at turn %i', async (turn) => {
+    const pdf = await PDFDocument.create();
+
+    pdf.addPage([400, 600]).setRotation(degrees(turn));
+    const [width, height] = turn ? [600, 400] : [400, 600];
+    const { blob } = await save(pdf, {
+      marks: [text('Over the edge', { left: width - 20, top: height - 5 })],
+    });
+    const [words] = await read(blob);
+
+    expect(words.x + words.width).toBeCloseTo(width, 0);
+    expect(words.y).toBeCloseTo(height - 24 + 20, 0);
+  });
+
+  it('refuses a text that is larger than the page', async () => {
+    const pdf = await PDFDocument.create();
+
+    pdf.addPage([400, 600]);
+    const result = save(pdf, { marks: [text('A long line '.repeat(9))] });
+
+    await expect(result).rejects.toBeInstanceOf(FormProblem);
+    await expect(result).rejects.toThrow('“A long line');
+  });
+
   it('gives a tick its own color', async () => {
     const pdf = await PDFDocument.create();
     const shape = { id: 1, page: 1, kind: 'shape', shape: tick } as const;
@@ -496,5 +520,23 @@ describe('saveChanges', () => {
     const { blob } = await save(pdf, { marks: [text('One')] });
 
     expect((await read(blob))[0].text).toBe('One');
+  });
+
+  it('names the connection when a part of our own code does not load', async () => {
+    vi.resetModules();
+    vi.doMock('@cantoo/pdf-lib', () => {
+      throw new TypeError('Failed to fetch dynamically imported module');
+    });
+    const fresh = await import('@/lib/pdf-marks');
+
+    await expect(
+      fresh.saveChanges(new Blob(), {
+        marks: [],
+        values: {},
+        turns: {},
+        removed: [],
+      }),
+    ).rejects.toThrow('Check your connection');
+    vi.doUnmock('@cantoo/pdf-lib');
   });
 });

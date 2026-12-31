@@ -2,7 +2,12 @@ import type { PDFFont, PDFImage, PDFPage } from '@cantoo/pdf-lib';
 
 import { fillFields, prepareFields } from '@/lib/pdf-fields';
 import { embedFont, type Face, faceFor, plain } from '@/lib/pdf-font';
-import { checkCharacters, FormProblem, printable } from '@/lib/pdf-text';
+import {
+  checkCharacters,
+  FormProblem,
+  notLoaded,
+  printable,
+} from '@/lib/pdf-text';
 
 /** In points, from the top left of the page as shown. Pages count from 1. */
 export type Place = { id: number; page: number; left: number; top: number };
@@ -127,7 +132,7 @@ export async function saveChanges(
     PDFDocument,
     PDFName,
     rgb,
-  } = await import('@cantoo/pdf-lib');
+  } = await import('@cantoo/pdf-lib').catch(notLoaded);
   const bytes = await file.arrayBuffer();
   let isLocked = false;
   // An open document no longer says that it was locked
@@ -141,7 +146,7 @@ export async function saveChanges(
 
   if (kept.length === 0) throw new FormProblem('Keep at least one page.');
 
-  const shown = marks.filter(({ page }) => kept.includes(page - 1));
+  let shown = marks.filter(({ page }) => kept.includes(page - 1));
   const fonts = new Map<string, PDFFont>();
   const getFont = async (face: Face) => {
     const key = JSON.stringify(face);
@@ -207,6 +212,34 @@ export async function saveChanges(
       height: lines.length * mark.size * LINE_HEIGHT,
     };
   };
+
+  // The screen may have measured a text before its font was there
+  shown = shown.map((mark) => {
+    if (mark.kind !== 'text') return mark;
+    const page = pdf.getPage(mark.page - 1);
+    const paper = visible(page);
+    const isSideways = turnOf(page) % 180 === 90;
+    const right =
+      (isSideways ? paper.height : paper.width) - sizeOf(mark).width;
+    const bottom =
+      (isSideways ? paper.width : paper.height) - sizeOf(mark).height;
+
+    // The space after the last letter may go over the edge
+    if (right + mark.spacing < 0 || bottom < 0) {
+      throw new FormProblem(
+        `This text is larger than the page: “${mark.text.trim().slice(0, 30)}…” Make it smaller, or put it on more lines.`,
+      );
+    }
+    const inside = {
+      ...mark,
+      left: Math.max(0, Math.min(mark.left, right)),
+      top: Math.max(0, Math.min(mark.top, bottom)),
+    };
+
+    texts.set(inside, texts.get(mark)!);
+
+    return inside;
+  });
 
   /** A field draws its own background, which would hide the mark. */
   const liesOnField = (mark: Mark) => {

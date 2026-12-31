@@ -1,7 +1,7 @@
 import type { PDFDocument, PDFFont } from '@cantoo/pdf-lib';
 import type { CSSProperties } from 'react';
 
-import { FormProblem, printable } from '@/lib/pdf-text';
+import { FormProblem, notLoaded, printable } from '@/lib/pdf-text';
 
 export type Face = { serif: boolean; bold: boolean; italic: boolean };
 
@@ -95,7 +95,7 @@ export async function embedFont(
     );
   }
   const [{ default: fontkit }, data] = await Promise.all([
-    import('@cantoo/fontkit'),
+    import('@cantoo/fontkit').catch(notLoaded),
     loadFont(face),
   ]);
 
