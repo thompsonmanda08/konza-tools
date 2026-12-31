@@ -428,6 +428,28 @@ describe('PDF Editor', () => {
     expect(button('Delete page')).toBeDisabled();
   });
 
+  it('goes to the page where Undo changed something', async () => {
+    const onPage = (number: string) =>
+      waitFor(() =>
+        expect(screen.getByRole('textbox', { name: 'Page' })).toHaveValue(
+          number,
+        ),
+      );
+
+    await open(PDFEditPage);
+    await ready();
+    await click('Add tick');
+    await click('Next page');
+    await ready();
+    await turnPage();
+    await click('Next page');
+    await onPage('3');
+    await click('Undo');
+    await onPage('2');
+    await click('Undo');
+    await onPage('1');
+  });
+
   it('forgets a page that was turned all the way round', async () => {
     await open(PDFEditPage);
     await ready();

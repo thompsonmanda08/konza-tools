@@ -27,6 +27,7 @@ import {
 
 import { PageMarker } from '@/components/pdf/page-marker';
 import { SignaturePad } from '@/components/pdf/signature-pad';
+import { useHistory } from '@/components/pdf/use-history';
 import { type OpenedPdf, usePdf } from '@/components/pdf/use-pdf';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { FilePicker } from '@/components/tools/file-picker';
@@ -93,6 +94,22 @@ const nothing: Changes = {
   turns: {},
   removed: [],
 };
+
+/** The page where two states differ. */
+function changedPage(from: Changes, to: Changes): number | undefined {
+  const mark = [...to.marks, ...from.marks].find(
+    (one) => !to.marks.includes(one) || !from.marks.includes(one),
+  );
+  const turned = Object.keys({ ...from.turns, ...to.turns })
+    .map(Number)
+    .find((number) => from.turns[number] !== to.turns[number]);
+
+  return (
+    from.removed.find((number) => !to.removed.includes(number)) ??
+    mark?.page ??
+    turned
+  );
+}
 
 /** One button of the bar: a picture over a word. */
 function Tool({
@@ -219,9 +236,7 @@ function Pages({
   suffix,
   save,
 }: Kind & { opened: OpenedPdf }) {
-  const [changes, setChanges] = useState(nothing);
-  const [past, setPast] = useState<Changes[]>([]);
-  const lastStep = useRef<string | undefined>(undefined);
+  const history = useHistory(nothing);
   const [page, setPage] = useState(1);
   const [measured, setMeasured] = useState<{
     page: number;
@@ -241,7 +256,7 @@ function Pages({
   const [isSafe, setIsSafe] = useState(true);
   const isHere = useRef(true);
 
-  const { marks, turns, removed, values } = changes;
+  const { marks, turns, removed, values } = history.value;
   const all = Array.from({ length: view.pageCount }, (_, index) => index + 1);
   const lastColor = marks.findLast((mark) => mark.kind !== 'picture')?.color;
   const isBlue = lastColor === inks.blue;
@@ -285,25 +300,17 @@ function Pages({
     setIsSafe(false);
   };
 
-  /** Changes with the same `step` in a row are taken back together. */
   const change = (next: Partial<Changes>, step?: string) => {
-    if (!step || step !== lastStep.current) setPast([...past, changes]);
-    lastStep.current = step;
-    setChanges({ ...changes, ...next });
+    history.change({ ...history.value, ...next }, step);
     touched();
   };
 
   const undo = () => {
-    const before = past[past.length - 1];
+    const before = history.undo();
 
-    lastStep.current = undefined;
-    setPast(past.slice(0, -1));
-    setChanges(before);
     setSelected(null);
     // Go where the change was, so that it can be seen
-    const back = removed.find((number) => !before.removed.includes(number));
-
-    if (back) setPage(back);
+    setPage(changedPage(history.value, before) ?? page);
     touched();
   };
 
@@ -421,7 +428,7 @@ function Pages({
     try {
       const saved = await saveChanges(
         file,
-        { ...changes, marks: ready },
+        { ...history.value, marks: ready },
         password,
       );
       const first = ready.find((mark) => pages.includes(mark.page));
@@ -622,7 +629,7 @@ function Pages({
           </Tool>
           <Tool
             icon={Undo2}
-            isDisabled={past.length === 0}
+            isDisabled={!history.canUndo}
             label="Undo"
             onClick={undo}
           >
