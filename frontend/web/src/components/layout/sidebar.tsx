@@ -26,7 +26,8 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="flex h-full flex-col overflow-y-auto p-4">
-      <div className="mb-6 flex items-center justify-between">
+      {/* The top row and each kind stay in view while the list scrolls */}
+      <div className="sticky top-0 z-20 -mx-4 -mt-4 mb-2 flex h-16 shrink-0 items-center justify-between bg-white px-4">
         <Link
           className="group flex min-h-11 items-center gap-2 rounded-lg px-2 font-display text-2xl tracking-tight text-gray-900"
           href="/"
@@ -49,7 +50,7 @@ export function Sidebar({ onClose }: { onClose: () => void }) {
         {groups.map((group) => (
           <div key={group.name}>
             {group.name && (
-              <h2 className="mb-1 px-4 text-sm font-medium text-gray-600">
+              <h2 className="sticky top-16 z-10 -mx-4 bg-white px-8 py-2 text-sm font-semibold text-gray-900">
                 {group.name}
               </h2>
             )}
