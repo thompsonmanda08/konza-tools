@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ComponentProps, useState } from 'react';
 
+import { PageNav } from '@/components/pdf/page-nav';
 import { PageMarker, resized } from '@/components/pdf/page-marker';
 import type { Field } from '@/lib/pdf-fields';
 import { plain } from '@/lib/pdf-font';
@@ -64,30 +65,42 @@ async function show(props: Partial<Props> = {}) {
     const [typing, setTyping] = useState(false);
 
     return (
-      <PageMarker
-        disabled={false}
-        pages={[1, 2, 4]}
-        turn={0}
-        values={null}
-        view={view}
-        onSize={() => {}}
-        onValue={onValue}
-        {...props}
-        marks={marks}
-        page={page}
-        selected={selected}
-        typing={typing}
-        zoom={zoom}
-        onFit={setMarks}
-        onMarks={(next, step) => {
-          onMarks(next, step);
-          setMarks(next);
-        }}
-        onPage={setPage}
-        onSelect={setSelected}
-        onTyping={setTyping}
-        onZoom={setZoom}
-      />
+      <>
+        <PageMarker
+          disabled={false}
+          pages={[1, 2, 4]}
+          turn={0}
+          values={null}
+          view={view}
+          onSize={() => {}}
+          onValue={onValue}
+          {...props}
+          marks={marks}
+          page={page}
+          selected={selected}
+          typing={typing}
+          zoom={zoom}
+          onFit={setMarks}
+          onMarks={(next, step) => {
+            onMarks(next, step);
+            setMarks(next);
+          }}
+          onSelect={setSelected}
+          onTyping={setTyping}
+          onZoom={setZoom}
+        />
+        <PageNav
+          canRedo={false}
+          canUndo={false}
+          page={page}
+          pages={[1, 2, 4]}
+          zoom={zoom}
+          onPage={setPage}
+          onRedo={() => {}}
+          onUndo={() => {}}
+          onZoom={setZoom}
+        />
+      </>
     );
   }
   render(<Screen />);
@@ -128,7 +141,7 @@ describe('PageMarker', () => {
     });
   });
 
-  it('moves and removes a mark with the keyboard', async () => {
+  it('moves a mark with the keyboard', async () => {
     const { onMarks } = await show();
     const last = () => onMarks.mock.calls.at(-1)![0];
 
@@ -137,9 +150,6 @@ describe('PageMarker', () => {
     expect(last()[0]).toMatchObject({ left: 101, top: 100 });
     fireEvent.keyDown(button('Tick'), { key: 'ArrowUp', shiftKey: true });
     expect(last()[0]).toMatchObject({ left: 101, top: 90 });
-
-    await userEvent.click(button('Remove'));
-    expect(last()).toEqual([]);
   });
 
   it('sizes each kind of mark, within limits', () => {
@@ -173,6 +183,11 @@ describe('PageMarker', () => {
     expect(
       resized({ ...picture, width: 50, height: 250 } as Mark, 9, page),
     ).toMatchObject({ width: 100, height: 500 });
+    // It stays on the page
+    expect(resized({ ...picture, left: 190 } as Mark, 2, page)).toMatchObject({
+      left: 100,
+      width: 200,
+    });
   });
 
   it('does not take a shaking finger for a drag', async () => {

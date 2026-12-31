@@ -1,23 +1,15 @@
 'use client';
 
 import {
-  BookOpen,
-  CalendarDays,
-  Check,
   Copy,
-  Droplet,
   Eye,
   FileText,
   FileX,
   ImageIcon,
-  type LucideIcon,
   PenLine,
   RotateCw,
-  Type,
-  Undo2,
 } from 'lucide-react';
 import {
-  type ComponentProps,
   type FormEvent,
   type PropsWithChildren,
   useEffect,
@@ -25,10 +17,13 @@ import {
   useState,
 } from 'react';
 
+import { PageNav } from '@/components/pdf/page-nav';
 import { PageMarker } from '@/components/pdf/page-marker';
 import { SignaturePad } from '@/components/pdf/signature-pad';
+import { AddTools, MarkTools } from '@/components/pdf/toolbox';
 import { useHistory } from '@/components/pdf/use-history';
 import { type OpenedPdf, usePdf } from '@/components/pdf/use-pdf';
+import { ChoicePicker } from '@/components/tools/choice-picker';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { FilePicker } from '@/components/tools/file-picker';
 import { type PdfOutput, PdfResult } from '@/components/tools/pdf-result';
@@ -38,9 +33,10 @@ import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatDate, today } from '@/lib/dates';
-import { plain } from '@/lib/pdf-font';
+import { faceFor, plain } from '@/lib/pdf-font';
 import {
   type Changes,
+  type Color,
   inks,
   type Mark,
   type PictureMark,
@@ -54,6 +50,7 @@ import {
 import { readPicture } from '@/lib/pdf-picture';
 import { FormProblem } from '@/lib/pdf-text';
 import { openPdf, type PdfView, type Size } from '@/lib/pdf-view';
+import { cn } from '@/lib/utils';
 
 type Kind = {
   /** Offers the form's fields, text, ticks and the pages themselves. */
@@ -77,15 +74,15 @@ type New =
   | Omit<PictureMark, keyof Place>
   | Omit<TextMark, keyof Place>;
 
-const newText = {
+type Look = Omit<TextMark, keyof Place | 'kind' | 'text' | 'spacing'>;
+
+const newText: Look = {
   ...plain,
-  kind: 'text',
-  text: '',
   size: 12,
-  spacing: 0,
   underline: false,
   align: 'left',
-} as const;
+  color: inks.black,
+};
 
 const nothing: Changes = {
   marks: [],
@@ -107,31 +104,6 @@ function changedPage(from: Changes, to: Changes): number | undefined {
     from.removed.find((number) => !to.removed.includes(number)) ??
     mark?.page ??
     turned
-  );
-}
-
-/** One button of the bar: a picture over a word. */
-function Tool({
-  icon: Icon,
-  label,
-  children,
-  ...props
-}: Omit<ComponentProps<typeof Button>, 'children'> & {
-  icon: LucideIcon;
-  /** The whole action. It has the short word in it. */
-  label: string;
-  children: string;
-}) {
-  return (
-    <Button
-      aria-label={label}
-      className="min-h-14 w-full min-w-0 flex-col gap-1 rounded-xl px-1 py-1.5 text-xs"
-      variant="ghost"
-      {...props}
-    >
-      <Icon aria-hidden className="size-5" />
-      {children}
-    </Button>
   );
 }
 
@@ -243,14 +215,17 @@ function Pages({
     size: Size;
   } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<'sign' | 'page' | 'preview' | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    'sign' | 'more' | 'page' | 'preview' | null
+  >(null);
   const nextId = useRef(1);
   const [zoom, setZoom] = useState(1);
   const [typing, setTyping] = useState(false);
   /** Typing in a text, with all that is done meanwhile, is one step for Undo. */
   const typingStep = useRef({ name: '', isNew: false });
+  // The look that was used last, for the next text and the next signature or tick
+  const [look, setLook] = useState<Look>(newText);
+  const [ink, setInk] = useState<Color>(inks.black);
   const [signature, setSignature] = useState<Shape | null>(null);
   const photo = useRef<HTMLInputElement>(null);
   const [output, setOutput] = useState<Output | null>(null);
@@ -261,9 +236,6 @@ function Pages({
 
   const { marks, turns, removed, values } = history.value;
   const all = Array.from({ length: view.pageCount }, (_, index) => index + 1);
-  const lastColor = marks.findLast((mark) => mark.kind !== 'picture')?.color;
-  const isBlue = lastColor === inks.blue;
-  const color = isBlue ? inks.blue : inks.black;
   const pages = all.filter((number) => !removed.includes(number));
   const chosen = marks.find(({ id }) => id === selected);
   const ready = marks.filter(
@@ -311,12 +283,14 @@ function Pages({
     touched();
   };
 
-  const undo = () => {
-    const before = history.undo();
+  /** After Undo or Redo. */
+  const show = (now: Changes) => {
+    const left = all.filter((number) => !now.removed.includes(number));
+    // Go where the change was, so that it can be seen
+    const target = changedPage(history.value, now) ?? page;
 
     setSelected(null);
-    // Go where the change was, so that it can be seen
-    setPage(changedPage(history.value, before) ?? page);
+    setPage(left.find((number) => number >= target) ?? left[left.length - 1]);
     touched();
   };
 
@@ -324,6 +298,21 @@ function Pages({
     typingStep.current = { name: `typing-${nextId.current++}`, isNew };
     setTyping(true);
   };
+
+  const changeMark = (next: Mark, step?: string) => {
+    if (next.kind === 'text') {
+      const { bold, italic, serif, underline, align, size, color } = next;
+
+      setLook({ bold, italic, serif, underline, align, size, color });
+    } else if (next.kind === 'shape') setInk(next.color);
+    change(
+      { marks: marks.map((mark) => (mark.id === next.id ? next : mark)) },
+      step,
+    );
+  };
+
+  const addText = (text: string) =>
+    add({ ...look, kind: 'text', text, spacing: 0 });
 
   const remove = (mark: Mark) => {
     if (typing && typingStep.current.isNew) history.drop();
@@ -334,6 +323,7 @@ function Pages({
 
   const handleTyping = (next: boolean) => {
     if (next) startTyping(false);
+    else if (!typing) return;
     else if (chosen?.kind === 'text' && !chosen.text.trim()) remove(chosen);
     else setTyping(false);
   };
@@ -381,7 +371,7 @@ function Pages({
       kind: 'shape',
       shape,
       scale: scaleFor(shape.width, shape.height),
-      color,
+      color: ink,
     });
   };
 
@@ -476,18 +466,6 @@ function Pages({
     setIsWorking(false);
   };
 
-  const changeText = (next: Partial<TextMark>, step: string) =>
-    change(
-      {
-        marks: marks.map((mark) =>
-          mark.id === selected && mark.kind === 'text'
-            ? { ...mark, ...next }
-            : mark,
-        ),
-      },
-      `${step}-${selected}`,
-    );
-
   const turnPage = () => {
     const { [page]: _, ...others } = turns;
 
@@ -532,10 +510,12 @@ function Pages({
         view={view}
         zoom={zoom}
         onFit={(next) => history.replace({ ...history.value, marks: next })}
-        onMarks={(next, step) => change({ marks: next }, step)}
-        onPage={(next) => {
-          setSelected(null);
-          setPage(next);
+        onMarks={(next, step) => {
+          const size = next.find(({ id }) => id === selected);
+
+          // The corner was dragged
+          if (size?.kind === 'text') setLook({ ...look, size: size.size });
+          change({ marks: next }, step);
         }}
         onSelect={setSelected}
         onSize={(next) => setMeasured({ page, turn, size: next })}
@@ -546,114 +526,76 @@ function Pages({
         onZoom={setZoom}
       />
 
-      {chosen?.kind === 'text' && canEdit && (
-        <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
-          Space between letters
-          <input
-            className="min-w-0 flex-1 accent-gray-900"
-            disabled={isWorking}
-            max={30}
-            min={0}
-            step={0.5}
-            type="range"
-            value={chosen.spacing}
-            onChange={(event) =>
-              changeText({ spacing: Number(event.target.value) }, 'space')
-            }
-          />
-        </label>
-      )}
-      {chosen && pages.length > 1 && (
-        <fieldset
-          className="flex flex-wrap gap-2 *:flex-auto *:px-4"
-          disabled={isWorking || !size}
-        >
-          <Button variant="outline" onClick={() => void putEverywhere(chosen)}>
-            <Copy aria-hidden /> Put on every page
-          </Button>
-        </fieldset>
-      )}
       {error && <ErrorMessage>{error}</ErrorMessage>}
 
       {/* Always in reach, unless the screen is too low for it */}
-      <Card className="z-10 rounded-2xl p-1 [@media(min-height:30rem)]:sticky [@media(min-height:30rem)]:bottom-2">
-        <fieldset
-          aria-label="Tools"
-          className="grid grid-cols-4 gap-1"
-          disabled={isWorking || !size}
-        >
-          <Tool
-            icon={PenLine}
-            label="Sign"
-            variant={canEdit || signature ? 'ghost' : 'primary'}
-            onClick={() => setDialog('sign')}
-          >
-            Sign
-          </Tool>
-          <Tool
-            icon={CalendarDays}
-            label="Add today's date"
-            onClick={() =>
-              add({ ...newText, text: formatDate(today()), color })
-            }
-          >
-            Date
-          </Tool>
-          {canEdit && (
-            <>
-              <Tool
-                icon={Type}
-                label="Add text"
-                onClick={() => add({ ...newText, color })}
-              >
-                Text
-              </Tool>
-              <Tool
-                icon={Check}
-                label="Add tick"
-                onClick={() =>
-                  add({ kind: 'shape', shape: tick, scale: 1, color })
-                }
-              >
-                Tick
-              </Tool>
-              {view.canChangePages && (
-                <Tool
-                  icon={BookOpen}
-                  label="Turn or delete this page"
-                  onClick={() => setDialog('page')}
-                >
-                  Page
-                </Tool>
-              )}
-            </>
+      <Card
+        className={cn(
+          'z-10 space-y-1 rounded-2xl p-1',
+          typing
+            ? 'sticky bottom-2'
+            : '[@media(min-height:30rem)]:sticky [@media(min-height:30rem)]:bottom-2',
+        )}
+        // Or the keyboard would close
+        onMouseDown={(event) => typing && event.preventDefault()}
+      >
+        {!typing && (
+          <PageNav
+            canRedo={history.canRedo && !isWorking}
+            canUndo={history.canUndo && !isWorking}
+            page={page}
+            pages={pages}
+            zoom={zoom}
+            onPage={(next) => {
+              setSelected(null);
+              setPage(next);
+            }}
+            onRedo={() => show(history.redo())}
+            onUndo={() => show(history.undo())}
+            onZoom={setZoom}
+          />
+        )}
+        <fieldset aria-label="Tools" disabled={isWorking || !size}>
+          {chosen && size ? (
+            <MarkTools
+              key={chosen.id}
+              mark={chosen}
+              page={size}
+              typing={typing}
+              onChange={changeMark}
+              onDelete={() => remove(chosen)}
+              onDone={() => {
+                handleTyping(false);
+                setSelected(null);
+              }}
+              onMore={() => {
+                handleTyping(false);
+                setDialog('more');
+              }}
+              onRepeat={
+                pages.length > 1 ? () => void putEverywhere(chosen) : undefined
+              }
+              onType={() => handleTyping(true)}
+            />
+          ) : (
+            <AddTools
+              hasSignature={signature !== null}
+              onDate={() => addText(formatDate(today()))}
+              onPage={
+                canEdit && view.canChangePages
+                  ? () => setDialog('page')
+                  : undefined
+              }
+              onSign={() => setDialog('sign')}
+              onText={canEdit ? () => addText('') : undefined}
+              onTick={
+                canEdit
+                  ? () =>
+                      add({ kind: 'shape', shape: tick, scale: 1, color: ink })
+                  : undefined
+              }
+            />
           )}
-          <Tool
-            icon={Droplet}
-            label={isBlue ? 'Blue ink' : 'Black ink'}
-            onClick={() =>
-              change(
-                {
-                  marks: marks.map((mark) =>
-                    mark.kind === 'picture'
-                      ? mark
-                      : { ...mark, color: isBlue ? inks.black : inks.blue },
-                  ),
-                },
-                'ink',
-              )
-            }
-          >
-            {isBlue ? 'Blue ink' : 'Black ink'}
-          </Tool>
-          <Tool
-            icon={Undo2}
-            isDisabled={!history.canUndo}
-            label="Undo"
-            onClick={undo}
-          >
-            Undo
-          </Tool>
         </fieldset>
       </Card>
       <input
@@ -672,9 +614,7 @@ function Pages({
         isDisabled={!hasChanges || isWorking}
         onClick={handleSave}
         // Before the click, because typing may leave the focus where it is
-        onPointerDown={() => {
-          if (typing) (document.activeElement as HTMLElement | null)?.blur();
-        }}
+        onPointerDown={() => handleTyping(false)}
       >
         {isWorking ? <Working /> : save}
       </Button>
@@ -707,6 +647,56 @@ function Pages({
               <ImageIcon aria-hidden /> Use a photo
             </Button>
           </div>
+        </Dialog>
+      )}
+      {dialog === 'more' && chosen?.kind === 'text' && (
+        <Dialog title="More for this text" onClose={closeDialog}>
+          <ChoicePicker
+            legend="Font"
+            name="mark-font"
+            options={[
+              { value: 'plain', label: 'Plain' },
+              { value: 'serif', label: 'Serif' },
+            ]}
+            value={chosen.serif ? 'serif' : 'plain'}
+            onChange={(font) =>
+              changeMark({ ...chosen, serif: font === 'serif' })
+            }
+          />
+          {chosen.serif && !faceFor(chosen.text, chosen).serif && (
+            <Note>
+              Serif does not have all these letters, so this text stays plain.
+            </Note>
+          )}
+          <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+            Space between letters
+            <input
+              className="min-w-0 flex-1 accent-gray-900"
+              max={30}
+              min={0}
+              step={0.5}
+              type="range"
+              value={chosen.spacing}
+              onChange={(event) =>
+                changeMark(
+                  { ...chosen, spacing: Number(event.target.value) },
+                  `space-${chosen.id}`,
+                )
+              }
+            />
+          </label>
+          {pages.length > 1 && (
+            <Button
+              className="w-full"
+              variant="outline"
+              onClick={() => {
+                closeDialog();
+                void putEverywhere(chosen);
+              }}
+            >
+              <Copy aria-hidden /> Put on every page
+            </Button>
+          )}
         </Dialog>
       )}
       {dialog === 'page' && (

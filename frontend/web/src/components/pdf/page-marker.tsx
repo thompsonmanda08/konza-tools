@@ -1,13 +1,6 @@
 'use client';
 
 import {
-  ChevronLeft,
-  ChevronRight,
-  Trash2,
-  ZoomIn,
-  ZoomOut,
-} from 'lucide-react';
-import {
   type KeyboardEvent,
   type PointerEvent,
   useEffect,
@@ -20,7 +13,6 @@ import { PageField } from '@/components/pdf/page-field';
 import { TextOnPage } from '@/components/pdf/text-on-page';
 import { ErrorMessage } from '@/components/tools/error-message';
 import { PhotoMark } from '@/components/pdf/photo-mark';
-import { Button } from '@/components/ui/button';
 import type { Field } from '@/lib/pdf-fields';
 import { type Changes, css, type Mark, tick } from '@/lib/pdf-marks';
 import type { PdfView, Size } from '@/lib/pdf-view';
@@ -71,9 +63,14 @@ export function resized(mark: Mark, by: number, page: Size): Mark {
   const most = Math.min(page.width / width, page.height / height);
   const times = between(by, most, Math.min(10 / width, most));
 
+  const place = {
+    left: between(mark.left, page.width - width * times),
+    top: between(mark.top, page.height - height * times),
+  };
+
   return mark.kind === 'shape'
-    ? { ...mark, scale: mark.scale * times }
-    : { ...mark, width: width * times, height: height * times };
+    ? { ...mark, ...place, scale: mark.scale * times }
+    : { ...mark, ...place, width: width * times, height: height * times };
 }
 
 /** One page of a PDF, with marks to move and fields to fill in. */
@@ -88,7 +85,6 @@ export function PageMarker({
   zoom,
   typing,
   disabled,
-  onPage,
   onSize,
   onSelect,
   onMarks,
@@ -111,7 +107,6 @@ export function PageMarker({
   /** The selected text is being typed. */
   typing: boolean;
   disabled: boolean;
-  onPage: (page: number) => void;
   onSize: (size: Size) => void;
   onSelect: (id: number | null) => void;
   /** Changes with the same `step` in a row are one change for Undo. */
@@ -249,8 +244,6 @@ export function PageMarker({
     if (fitting.some((mark, index) => mark !== marks[index])) onFit(fitting);
   }, [marks, typing, shown, scale, disabled]);
 
-  const place = pages.indexOf(page);
-
   const change = (next: Mark, step?: string) => {
     const element = elements.current.get(next.id) ?? null;
     const box = boxOf(next, element, scale);
@@ -341,16 +334,11 @@ export function PageMarker({
     );
   };
 
-  /** A tap on the page does not always take the focus away on a phone. */
-  const stopTyping = () => {
-    if (typing) (document.activeElement as HTMLElement | null)?.blur();
-  };
-
   return (
     <div className="space-y-3">
       <div
         ref={frame}
-        aria-label={`Page ${place + 1}`}
+        aria-label={`Page ${pages.indexOf(page) + 1}`}
         className="overflow-x-auto rounded-xl border-2 border-control bg-white"
         role="group"
       >
@@ -367,7 +355,7 @@ export function PageMarker({
             className="size-full"
             hidden={!shown}
             onClick={() => {
-              stopTyping();
+              onTyping(false); // a phone may leave the focus in the text
               onSelect(null);
             }}
           />
@@ -434,7 +422,7 @@ export function PageMarker({
                     <div
                       key={mark.id}
                       {...shared}
-                      className="absolute scroll-mt-20 scroll-mb-40 outline-2 outline-offset-2 outline-accent"
+                      className="absolute scroll-mt-20 scroll-mb-48 outline-2 outline-offset-2 outline-accent"
                       onKeyDown={(event) => {
                         if (event.key === 'Escape') refocus.current = mark.id;
                       }}
@@ -450,7 +438,7 @@ export function PageMarker({
                     {...shared}
                     aria-label={nameOf(mark)}
                     aria-pressed={isSelected}
-                    className="absolute scroll-mt-20 scroll-mb-40 touch-none outline-2 outline-offset-2 outline-transparent outline-dashed select-none focus-visible:outline-accent aria-pressed:outline-accent"
+                    className="absolute scroll-mt-20 scroll-mb-48 touch-none outline-2 outline-offset-2 outline-transparent outline-dashed select-none focus-visible:outline-accent aria-pressed:outline-accent"
                     disabled={disabled}
                     type="button"
                     onClick={() => {
@@ -465,7 +453,7 @@ export function PageMarker({
                     onPointerDown={(event) => {
                       if (drag.current) return;
                       tap.current = { canType: isSelected };
-                      stopTyping();
+                      onTyping(false);
                       startDrag(mark, event);
                       onSelect(mark.id);
                     }}
@@ -510,71 +498,6 @@ export function PageMarker({
         </div>
       </div>
       {error && <ErrorMessage>{error}</ErrorMessage>}
-
-      <div className="flex items-center justify-between gap-2">
-        <Button
-          aria-label="Previous page"
-          className="min-w-11 px-3"
-          isDisabled={place <= 0}
-          variant="outline"
-          onClick={() => onPage(pages[place - 1])}
-        >
-          <ChevronLeft aria-hidden />
-        </Button>
-        <label className="flex items-center gap-2 text-base">
-          Page
-          <input
-            key={`${page}-${pages.length}`}
-            aria-label="Page"
-            className="h-11 w-16 rounded-xl border-2 border-control bg-white text-center text-base focus:border-accent focus:outline-hidden"
-            defaultValue={place + 1}
-            inputMode="numeric"
-            onBlur={(event) => {
-              const wanted = pages[Number(event.target.value) - 1];
-
-              if (wanted) onPage(wanted);
-              else event.target.value = String(place + 1);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur();
-            }}
-          />
-          of {pages.length}
-        </label>
-        <Button
-          aria-label="Next page"
-          className="min-w-11 px-3"
-          isDisabled={place >= pages.length - 1}
-          variant="outline"
-          onClick={() => onPage(pages[place + 1])}
-        >
-          <ChevronRight aria-hidden />
-        </Button>
-        <Button
-          aria-label={zoom > 1 ? 'Zoom out' : 'Zoom in'}
-          className="min-w-11 px-3"
-          variant="outline"
-          onClick={() => onZoom(zoom > 1 ? 1 : 2)}
-        >
-          {zoom > 1 ? <ZoomOut aria-hidden /> : <ZoomIn aria-hidden />}
-        </Button>
-      </div>
-
-      {chosen && chosen.page === page && shown && (
-        <div className="flex items-center gap-3">
-          <Button
-            isDisabled={disabled}
-            variant="outline"
-            onClick={() => {
-              onSelect(null);
-              onMarks(marks.filter(({ id }) => id !== chosen.id));
-            }}
-          >
-            <Trash2 aria-hidden />
-            Remove
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

@@ -87,7 +87,7 @@ export function TextOnPage({
           }}
           onChange={(event) => onText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') event.currentTarget.blur();
+            if (event.key === 'Escape') onEnd();
           }}
         />
       )}

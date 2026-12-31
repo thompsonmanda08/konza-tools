@@ -65,6 +65,25 @@ const button = (name: string) => screen.getByRole('button', { name });
 const click = async (name: string) =>
   userEvent.click(await screen.findByRole('button', { name }));
 
+const choose = async (name: string) =>
+  userEvent.click(screen.getByRole('radio', { name }));
+
+/** Saves, and gives what was handed over. */
+async function saved() {
+  const count = vi.mocked(saveChanges).mock.calls.length;
+
+  await click('Save PDF');
+  await waitFor(() => expect(saveChanges).toHaveBeenCalledTimes(count + 1));
+  await screen.findByText(/is ready/);
+
+  return written().marks;
+}
+
+async function addText(words: string) {
+  await click('Add text');
+  await userEvent.type(textbox()!, words);
+}
+
 const textbox = () => screen.queryByRole('textbox', { name: 'Text' });
 
 /** What was last handed over to be written. */
@@ -154,6 +173,7 @@ describe('PDF Sign', () => {
     await open(PDFSignPage);
     await ready();
     await draw();
+    expect(button('Put on every page')).toBeVisible();
     await click('Next page');
     await ready();
     await click('Sign');
@@ -169,7 +189,7 @@ describe('PDF Sign', () => {
     ).toEqual([1, 2, 3]);
   });
 
-  it('takes a photo, a date and blue ink, and undoes them', async () => {
+  it('takes a photo and a blue date, and undoes them', async () => {
     vi.mocked(readPicture).mockResolvedValue({
       picture: new Blob(['p']),
       width: 1000,
@@ -183,8 +203,10 @@ describe('PDF Sign', () => {
       target: { files: [new File(['x'], 's.jpg', { type: 'image/jpeg' })] },
     });
     await screen.findByRole('button', { name: 'Picture' });
+    await click('Done');
     await click("Add today's date");
-    await click('Black ink');
+    await click('Color: black');
+    await choose('Blue');
     await click('Save signed PDF');
     await waitFor(() => expect(saveChanges).toHaveBeenCalled());
     expect(written()).toMatchObject({
@@ -200,7 +222,6 @@ describe('PDF Sign', () => {
     await screen.findByText(/is ready/);
 
     await click('Undo');
-    expect(button('Black ink')).toBeVisible();
     await click('Undo');
     await click('Undo');
     expect(screen.queryByRole('button', { name: 'Picture' })).toBeNull();
@@ -374,10 +395,14 @@ describe('PDF Editor', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     await userEvent.type(text, 'Plot 5{Enter}Lusaka{Escape}');
     expect(screen.queryByRole('textbox', { name: 'Text' })).toBeNull();
+    await click('More');
     fireEvent.change(screen.getByLabelText('Space between letters'), {
       target: { value: '4' },
     });
+    await click('Close');
+    await click('Done');
     await click('Add tick');
+    await click('Done');
     await click('Add text'); // left empty
     await userEvent.type(screen.getByLabelText('Full name'), 'Mwila');
     await click('Save PDF');
@@ -513,6 +538,7 @@ describe('PDF Editor', () => {
     await click('Next page');
     await ready();
     await click('Add tick');
+    await click('Done');
     await click('Turn or delete this page');
     expect(button('Turn page')).toBeDisabled();
     expect(screen.getByText(/Turn the page before/)).toBeVisible();
@@ -559,6 +585,18 @@ describe('PDF Editor', () => {
     await onPage('2');
     await click('Undo');
     await onPage('1');
+    await click('Redo');
+    await click('Next page');
+    await click('Redo');
+    await onPage('2');
+    // The page that is deleted again cannot be shown
+    await ready();
+    await deletePage();
+    await click('Undo');
+    await onPage('2');
+    await click('Redo');
+    await onPage('2');
+    expect(screen.getByText(/of 2$/)).toBeVisible();
   });
 
   it('forgets a page that was turned all the way round', async () => {
@@ -569,6 +607,189 @@ describe('PDF Editor', () => {
       await turnPage();
     }
     expect(button('Save PDF')).toBeDisabled();
+  });
+
+  it('gives a text its look', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await addText('Paid');
+    for (const name of ['Bold', 'Underline', 'Larger', 'Larger']) {
+      await click(name);
+    }
+    expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+    await click('Color: black');
+    await choose('Red');
+    expect(button('Color: red')).toBeVisible();
+    expect(textbox()).toHaveFocus();
+    await click('Done');
+    const look = {
+      bold: true,
+      italic: false,
+      underline: true,
+      size: 14,
+      color: inks.red,
+    };
+
+    // The next text looks the same, and a tick does not
+    await addText('Again');
+    await click('Done');
+    await click('Add tick');
+    await click('Done');
+    expect(await saved()).toMatchObject([
+      { text: 'Paid', ...look },
+      { text: 'Again', ...look, spacing: 0 },
+      { kind: 'shape', color: inks.black },
+    ]);
+  });
+
+  it('keeps the space between letters to its own text', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click("Add today's date");
+    await click('More');
+    fireEvent.change(screen.getByLabelText('Space between letters'), {
+      target: { value: '9' },
+    });
+    await click('Close');
+    await click('Done');
+    await click("Add today's date");
+    expect(await saved()).toMatchObject([{ spacing: 9 }, { spacing: 0 }]);
+  });
+
+  it('keeps the focus in the text while its look changes', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await addText('Plo');
+    await click('Bold');
+    await userEvent.keyboard('t');
+    expect(textbox()).toHaveFocus();
+    expect(textbox()).toHaveValue('Plot');
+    expect(screen.queryByRole('button', { name: 'Next page' })).toBeNull();
+    await click('Done');
+    expect(button('Next page')).toBeVisible();
+    expect(textbox()).toBeNull();
+  });
+
+  it('starts typing with a button too', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click("Add today's date");
+    expect(textbox()).toBeNull();
+    await click('Type');
+    expect(textbox()).toHaveFocus();
+  });
+
+  it('sizes text from 6 to 48 points, and marks by a tenth', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click("Add today's date");
+    for (let size = 12; size < 48; size++) fireEvent.click(button('Larger'));
+    expect(button('Larger')).toBeDisabled();
+    for (let size = 48; size > 6; size--) fireEvent.click(button('Smaller'));
+    expect(button('Smaller')).toBeDisabled();
+
+    // All of it is one step
+    await click('Undo');
+    await click('Add tick');
+    await click('Larger');
+    await click('Done');
+    expect(await saved()).toMatchObject([
+      { size: 12 },
+      { scale: expect.closeTo(1.1) },
+    ]);
+  });
+
+  it('aligns only text of several lines', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await addText('Plot 5');
+    expect(button('Align: left')).toBeDisabled();
+    await userEvent.keyboard('{Enter}Lusaka');
+    await click('Align: left');
+    await click('Align: center');
+    expect(button('Align: right')).toBeEnabled();
+    await click('Done');
+    expect(await saved()).toMatchObject([{ align: 'right' }]);
+  });
+
+  it('offers serif, and says when it does not work', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await addText('Lusaka');
+    await click('More');
+    expect(textbox()).toBeNull();
+    await choose('Serif');
+    expect(screen.queryByText(/stays plain/)).toBeNull();
+    await click('Close');
+    await click('Type');
+    await userEvent.keyboard('ŋ');
+    await click('More');
+    expect(screen.getByText(/stays plain/)).toBeVisible();
+    await click('Put on every page');
+    await waitFor(() => expect(button('Save PDF')).toBeEnabled());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const marks = await saved();
+
+    expect(marks).toHaveLength(3);
+    expect(marks[0]).toMatchObject({ serif: true, text: 'Lusakaŋ' });
+  });
+
+  it('deletes what is selected', async () => {
+    await open(PDFEditPage);
+    await ready();
+    await click('Add tick');
+    await click('Delete');
+    expect(screen.queryByRole('button', { name: 'Tick' })).toBeNull();
+    await click('Undo');
+    expect(button('Tick')).toBeVisible();
+
+    // Gone without a trace
+    await click('Undo');
+    await addText('Oh');
+    await click('Delete');
+    expect(textbox()).toBeNull();
+    expect(button('Undo')).toBeDisabled();
+  });
+
+  it('brings back what was undone, until something else changes', async () => {
+    await open(PDFEditPage);
+    await ready();
+    expect(button('Redo')).toBeDisabled();
+    await click('Add tick');
+    await click('Undo');
+    expect(screen.queryByRole('button', { name: 'Tick' })).toBeNull();
+    await click('Redo');
+    expect(button('Tick')).toBeVisible();
+    await click('Undo');
+    await click("Add today's date");
+    expect(button('Redo')).toBeDisabled();
+  });
+
+  it('offers a signature two colors, and a picture none', async () => {
+    vi.mocked(readPicture).mockResolvedValue({
+      picture: new Blob(['p']),
+      width: 100,
+      height: 50,
+    });
+    await open(PDFEditPage);
+    await ready();
+    await draw();
+    await click('Color: black');
+    expect(
+      screen
+        .getAllByRole('radio')
+        .map((radio) => radio.getAttribute('aria-label')),
+    ).toEqual(['Black', 'Blue']);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(button('Color: black')).toHaveFocus();
+
+    fireEvent.change(screen.getByLabelText('Photo of a signature or stamp'), {
+      target: { files: [new File(['x'], 's.jpg', { type: 'image/jpeg' })] },
+    });
+    await screen.findByRole('button', { name: 'Picture' });
+    expect(screen.queryByRole('button', { name: /^Color/ })).toBeNull();
+    expect(button('Larger')).toBeEnabled();
   });
 
   it('leaves pages alone when the author does not allow it', async () => {
