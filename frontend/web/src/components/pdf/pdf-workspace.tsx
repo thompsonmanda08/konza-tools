@@ -495,145 +495,160 @@ function Pages({
 
   return (
     <>
-      {view.isSigned && (
-        <Note>
-          This PDF already has a digital signature. Saving a change makes that
-          signature invalid.
-        </Note>
-      )}
-      <PageMarker
-        disabled={isWorking}
-        marks={marks}
-        page={page}
-        pages={pages}
-        selected={selected}
-        turn={turn}
-        typing={typing}
-        values={canEdit ? values : null}
-        view={view}
-        zoom={zoom}
-        onFit={(next) => history.replace({ ...history.value, marks: next })}
-        onMarks={(next, step) => {
-          const size = next.find(({ id }) => id === selected);
-
-          // The corner was dragged
-          if (size?.kind === 'text') setLook({ ...look, size: size.size });
-          change({ marks: next }, step);
-        }}
-        onSelect={setSelected}
-        onSize={(next) => setMeasured({ page, turn, size: next })}
-        onTyping={handleTyping}
-        onValue={(name, value) =>
-          change({ values: { ...values, [name]: value } }, `field-${name}`)
-        }
-        onZoom={setZoom}
-      />
-
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-
-      {/* Always in reach, unless the screen is too low for it */}
-      <Card
-        className={cn(
-          'z-10 space-y-1 rounded-2xl p-1',
-          typing
-            ? 'sticky bottom-2'
-            : '[@media(min-height:30rem)]:sticky [@media(min-height:30rem)]:bottom-2',
+      {/* The result takes the place of the page, and Back brings it back */}
+      <div className="contents" hidden={output !== null}>
+        {view.isSigned && (
+          <Note>
+            This PDF already has a digital signature. Saving a change makes that
+            signature invalid.
+          </Note>
         )}
-        // Or the keyboard would close
-        onMouseDown={(event) => typing && event.preventDefault()}
-      >
-        {!typing && (
-          <PageNav
-            canRedo={history.canRedo && !isWorking}
-            canUndo={history.canUndo && !isWorking}
-            page={page}
-            pages={pages}
-            zoom={zoom}
-            onPage={(next) => {
-              setSelected(null);
-              setPage(next);
-            }}
-            onRedo={() => show(history.redo())}
-            onUndo={() => show(history.undo())}
-            onZoom={setZoom}
-          />
-        )}
-        <fieldset
-          ref={tools}
-          aria-label="Tools"
-          className="outline-hidden"
-          disabled={isWorking || !size}
-          tabIndex={-1}
+        <PageMarker
+          disabled={isWorking}
+          marks={marks}
+          page={page}
+          pages={pages}
+          selected={selected}
+          turn={turn}
+          typing={typing}
+          values={canEdit ? values : null}
+          view={view}
+          zoom={zoom}
+          onFit={(next) => history.replace({ ...history.value, marks: next })}
+          onMarks={(next, step) => {
+            const size = next.find(({ id }) => id === selected);
+
+            // The corner was dragged
+            if (size?.kind === 'text') setLook({ ...look, size: size.size });
+            change({ marks: next }, step);
+          }}
+          onSelect={setSelected}
+          onSize={(next) => setMeasured({ page, turn, size: next })}
+          onTyping={handleTyping}
+          onValue={(name, value) =>
+            change({ values: { ...values, [name]: value } }, `field-${name}`)
+          }
+          onZoom={setZoom}
+        />
+
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+
+        {/* Always in reach, unless the screen is too low for it */}
+        <Card
+          className={cn(
+            'z-10 space-y-1 rounded-2xl p-1',
+            typing
+              ? 'sticky bottom-2'
+              : '[@media(min-height:30rem)]:sticky [@media(min-height:30rem)]:bottom-2',
+          )}
+          // Or the keyboard would close
+          onMouseDown={(event) => typing && event.preventDefault()}
         >
-          {chosen && size ? (
-            <MarkTools
-              key={chosen.id}
-              mark={chosen}
-              page={size}
-              typing={typing}
-              onChange={changeMark}
-              onDelete={() => {
-                remove(chosen);
-                tools.current!.focus({ preventScroll: true });
-              }}
-              onDone={() => {
-                handleTyping(false);
+          {!typing && (
+            <PageNav
+              canRedo={history.canRedo && !isWorking}
+              canUndo={history.canUndo && !isWorking}
+              page={page}
+              pages={pages}
+              zoom={zoom}
+              onPage={(next) => {
                 setSelected(null);
-                tools.current!.focus({ preventScroll: true });
+                setPage(next);
               }}
-              onMore={() => {
-                handleTyping(false);
-                setDialog('more');
-              }}
-              onRepeat={
-                pages.length > 1 ? () => void putEverywhere(chosen) : undefined
-              }
-              onType={() => handleTyping(true)}
-            />
-          ) : (
-            <AddTools
-              hasSignature={signature !== null}
-              onDate={() => addText(formatDate(today()))}
-              onPage={
-                canEdit && view.canChangePages
-                  ? () => setDialog('page')
-                  : undefined
-              }
-              onSign={() => setDialog('sign')}
-              onText={canEdit ? () => addText('') : undefined}
-              onTick={
-                canEdit
-                  ? () =>
-                      add({ kind: 'shape', shape: tick, scale: 1, color: ink })
-                  : undefined
-              }
+              onRedo={() => show(history.redo())}
+              onUndo={() => show(history.undo())}
+              onZoom={setZoom}
             />
           )}
-        </fieldset>
-      </Card>
-      <input
-        ref={photo}
-        hidden
-        accept="image/*"
-        aria-label="Photo of a signature or stamp"
-        type="file"
-        onChange={(event) => {
-          void handlePhoto(event.target.files?.[0]);
-          event.target.value = ''; // so that the same photo works again
-        }}
-      />
-      <Button
-        className="w-full"
-        isDisabled={!hasChanges || isWorking}
-        onClick={handleSave}
-        // Typing ends with the click. Sooner, the page would move under the finger
-        onMouseDown={(event) => typing && event.preventDefault()}
-      >
-        {isWorking ? <Working /> : save}
-      </Button>
+          <fieldset
+            ref={tools}
+            aria-label="Tools"
+            className="outline-hidden"
+            disabled={isWorking || !size}
+            tabIndex={-1}
+          >
+            {chosen && size ? (
+              <MarkTools
+                key={chosen.id}
+                mark={chosen}
+                page={size}
+                typing={typing}
+                onChange={changeMark}
+                onDelete={() => {
+                  remove(chosen);
+                  tools.current!.focus({ preventScroll: true });
+                }}
+                onDone={() => {
+                  handleTyping(false);
+                  setSelected(null);
+                  tools.current!.focus({ preventScroll: true });
+                }}
+                onMore={() => {
+                  handleTyping(false);
+                  setDialog('more');
+                }}
+                onRepeat={
+                  pages.length > 1
+                    ? () => void putEverywhere(chosen)
+                    : undefined
+                }
+                onType={() => handleTyping(true)}
+              />
+            ) : (
+              <AddTools
+                hasSignature={signature !== null}
+                onDate={() => addText(formatDate(today()))}
+                onPage={
+                  canEdit && view.canChangePages
+                    ? () => setDialog('page')
+                    : undefined
+                }
+                onSign={() => setDialog('sign')}
+                onText={canEdit ? () => addText('') : undefined}
+                onTick={
+                  canEdit
+                    ? () =>
+                        add({
+                          kind: 'shape',
+                          shape: tick,
+                          scale: 1,
+                          color: ink,
+                        })
+                    : undefined
+                }
+              />
+            )}
+          </fieldset>
+        </Card>
+        <input
+          ref={photo}
+          hidden
+          accept="image/*"
+          aria-label="Photo of a signature or stamp"
+          type="file"
+          onChange={(event) => {
+            void handlePhoto(event.target.files?.[0]);
+            event.target.value = ''; // so that the same photo works again
+          }}
+        />
+        <Button
+          className="w-full"
+          isDisabled={!hasChanges || isWorking}
+          onClick={handleSave}
+          // Typing ends with the click. Sooner, the page would move under the finger
+          onMouseDown={(event) => typing && event.preventDefault()}
+        >
+          {isWorking ? <Working /> : save}
+        </Button>
+      </div>
 
       {output && (
-        <PdfResult output={output} onDownload={() => setIsSafe(true)}>
+        <PdfResult
+          backLabel="Back to your PDF"
+          output={output}
+          onBack={() => setOutput(null)}
+          onDownload={() => setIsSafe(true)}
+        >
           {output.isFlattened && (
             <Note>The form fields can no longer be typed into.</Note>
           )}

@@ -132,6 +132,8 @@ export function PageMarker({
   /** Set while a finger or mouse taps, and not for the keyboard. */
   const tap = useRef<{ canType: boolean }>(null);
   const wasTyping = useRef(false);
+  /** The zoom before it grew for typing, to go back to after. */
+  const unzoomed = useRef<number>(null);
   /** The mark that gets the focus back after typing. */
   const refocus = useRef<number>(null);
   /** Goes up when texts have to be measured again. */
@@ -228,23 +230,27 @@ export function PageMarker({
 
   useEffect(() => {
     if (typing && shown && letters * scale < READABLE) {
+      unzoomed.current ??= zoom;
       onZoom(zoomFor((letters * scale) / zoom));
     }
   }, [typing, shown, letters, room]);
 
+  // Not when typing ends: the finger may be on its way to another mark
+  useEffect(() => {
+    if (selected !== null || unzoomed.current === null) return;
+    onZoom(unzoomed.current);
+    unzoomed.current = null;
+  }, [selected]);
+
   // Only the browser knows how wide a text is
   useLayoutEffect(() => {
-    if (!shown || disabled || drag.current) return;
+    // No width while the result is shown in its place
+    if (!shown || !width || disabled || drag.current) return;
     const { size } = shown;
     const fitting = marks.map((mark) => {
       const element = elements.current.get(mark.id);
 
-      if (
-        mark.kind !== 'text' ||
-        mark.page !== page ||
-        !element ||
-        (typing && mark.id === selected)
-      ) {
+      if (mark.kind !== 'text' || mark.page !== page || !element) {
         return mark;
       }
       const box = boxOf(mark, element, scale);

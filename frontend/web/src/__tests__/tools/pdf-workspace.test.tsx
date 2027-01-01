@@ -1,4 +1,5 @@
 import {
+  act,
   createEvent,
   fireEvent,
   render,
@@ -69,13 +70,14 @@ const click = async (name: string) =>
 const choose = async (name: string) =>
   userEvent.click(screen.getByRole('radio', { name }));
 
-/** Saves, and gives what was handed over. */
+/** Saves, goes back to the page, and gives what was handed over. */
 async function saved() {
   const count = vi.mocked(saveChanges).mock.calls.length;
 
   await click('Save PDF');
   await waitFor(() => expect(saveChanges).toHaveBeenCalledTimes(count + 1));
   await screen.findByText(/is ready/);
+  await click('Back to your PDF');
 
   return written().marks;
 }
@@ -161,7 +163,10 @@ describe('PDF Sign', () => {
     await click('Download a_signed.pdf');
     expect(downloadBlob).toHaveBeenCalledWith(blob, 'a_signed.pdf');
 
-    // Any change makes the old result wrong
+    // The result takes the place of the page until Back
+    expect(screen.queryByRole('button', { name: 'Sign' })).toBeNull();
+    await click('Back to your PDF');
+    expect(screen.queryByText(/is ready/)).toBeNull();
     await click('Sign');
     await click('Use the last one');
     expect(screen.queryByText(/is ready/)).toBeNull();
@@ -221,6 +226,7 @@ describe('PDF Sign', () => {
       ],
     });
     await screen.findByText(/is ready/);
+    await click('Back to your PDF');
 
     await click('Undo');
     await click('Undo');
@@ -419,6 +425,7 @@ describe('PDF Editor', () => {
     expect(button('Download a_edited.pdf')).toBeVisible();
 
     // A whole field at once, not one letter
+    await click('Back to your PDF');
     await click('Undo');
     expect(screen.getByLabelText('Full name')).toHaveValue('');
   });
@@ -479,9 +486,38 @@ describe('PDF Editor', () => {
     expect(screen.queryByRole('button', { name: 'Empty text' })).toBeNull();
   });
 
+  it('puts the result in place of the page, and Back brings it back', async () => {
+    const resized: (() => void)[] = [];
+
+    vi.spyOn(globalThis, 'ResizeObserver').mockImplementation(function (
+      this: ResizeObserver,
+      callback: ResizeObserverCallback,
+    ) {
+      resized.push(() => callback([], this));
+      return { observe() {}, unobserve() {}, disconnect() {} } as never;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+    await open(PDFEditPage);
+    await ready();
+    await addText('Paid');
+    await click('Done');
+    await click('Save PDF');
+    await screen.findByText(/is ready/);
+    expect(screen.queryByRole('button', { name: 'Add text' })).toBeNull();
+
+    // A hidden page has no width, and its texts must stay where they are
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(0);
+    act(() => resized.forEach((resize) => resize()));
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    await click('Back to your PDF');
+    act(() => resized.forEach((resize) => resize()));
+    expect(screen.queryByText(/is ready/)).toBeNull();
+    expect(await saved()).toMatchObject([{ text: 'Paid' }]);
+  });
+
   it('moves a text that grew past the edge back onto the page', async () => {
-    // 400 points, because the page is zoomed to 1.5 for typing
-    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
+    // 400 points once typing ends and the zoom goes back to 1
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(400);
     await open(PDFEditPage);
     await ready();
     await click('Add text');
@@ -489,6 +525,7 @@ describe('PDF Editor', () => {
     await click('Save PDF');
     await waitFor(() => expect(saveChanges).toHaveBeenCalled());
     expect(written().marks).toMatchObject([{ left: 200 }]);
+    await click('Back to your PDF');
     await click('Undo');
     expect(button('Undo')).toBeDisabled();
   });
@@ -520,18 +557,23 @@ describe('PDF Editor', () => {
   });
 
   it('measures again after a tap on another mark, and a late font', async () => {
-    let wide = 10;
+    let wide = 10; // points
     let finish = (_: ArrayBuffer) => {};
 
+    // In pixels at the zoom of the moment: 12-point letters give the scale
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(
-      () => wide,
+      function (this: HTMLElement) {
+        const letters = this.querySelector<HTMLElement>('[style*="font-size"]');
+
+        return (wide * (parseFloat(letters?.style.fontSize ?? '') || 12)) / 12;
+      },
     );
     await open(PDFEditPage);
     await ready();
     await click('Add tick');
     await click('Done');
     await addText('A long line');
-    wide = 600; // 400 points
+    wide = 400;
     fireEvent.pointerDown(button('Tick'), { pointerId: 1 });
     fireEvent.pointerUp(button('Tick'), { pointerId: 1 });
     expect((await saved())[1]).toMatchObject({ left: 200 });
@@ -541,7 +583,7 @@ describe('PDF Editor', () => {
       new Promise((resolve) => (finish = resolve)),
     );
     await click('Bold');
-    wide = 750; // 500 points
+    wide = 500;
     finish(new ArrayBuffer(0));
     await waitFor(async () =>
       expect((await saved())[1]).toMatchObject({ left: 100 }),
@@ -570,17 +612,35 @@ describe('PDF Editor', () => {
     expect(tools).toHaveFocus();
   });
 
-  it('zooms in as far as typing needs', async () => {
+  it('zooms in as far as typing needs, and back out after', async () => {
     const view = fakeView({
       size: vi.fn(async () => ({ width: 2400, height: 3200 })),
     });
+    const drawn = () => vi.mocked(view.draw).mock.lastCall![3];
 
     vi.mocked(openPdf).mockResolvedValue(view);
     await open(PDFEditPage);
     await ready();
     await click('Add text');
+    await waitFor(() => expect(drawn()).toBe(2400));
+    await userEvent.keyboard('Plot 5{Escape}');
+    expect(drawn()).toBe(2400); // still on the text
+    await click('Done');
+    await waitFor(() => expect(drawn()).toBe(600));
+  });
+
+  it('keeps a text on the page while it is typed', async () => {
+    // Wide only once typed, when the zoom for typing is there
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(
+      () => ((textbox() as HTMLTextAreaElement | null)?.value ? 800 : 10),
+    );
+    await open(PDFEditPage);
+    await ready();
+    await click('Add text');
+    await userEvent.keyboard('A long line');
+    // 800 pixels are 533 points at the zoom for typing: 67 from the left
     await waitFor(() =>
-      expect(vi.mocked(view.draw).mock.lastCall![3]).toBe(2400),
+      expect(textbox()!.closest<HTMLElement>('div')!.style.left).toBe('100px'),
     );
   });
 
@@ -626,7 +686,7 @@ describe('PDF Editor', () => {
     await click('Save PDF');
     await waitFor(() => expect(saveChanges).toHaveBeenCalled());
     expect(written().marks).toMatchObject([{ scale: 2 }]);
-    await screen.findByText(/is ready/);
+    await click('Back to your PDF');
 
     await click('Undo');
     await click('Save PDF');
@@ -655,7 +715,7 @@ describe('PDF Editor', () => {
       removed: [2],
       marks: [],
     });
-    await screen.findByText(/is ready/);
+    await click('Back to your PDF');
 
     await click('Undo');
     expect(screen.getByText(/of 3$/)).toBeVisible();
